@@ -14,16 +14,20 @@ export class SarvamRecognizer implements Recognizer {
   private rec: MediaRecorder | null = null;
   private stream: MediaStream | null = null;
   private discard = false;
-  private busy = false;
+  private inFlight = false;
+
+  busy(): boolean {
+    return this.inFlight && this.rec === null;
+  }
 
   available(): boolean {
     return typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
   }
 
   async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
-    if (this.busy) return { ok: false, reason: "busy" };
+    if (this.inFlight) return { ok: false, reason: "busy" };
     if (!navigator.onLine) return { ok: false, reason: "offline" };
-    this.busy = true;
+    this.inFlight = true;
     try {
       try {
         this.stream ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
@@ -44,7 +48,7 @@ export class SarvamRecognizer implements Recognizer {
       const { text } = (await res.json()) as { text: string };
       return text ? { ok: true, text } : { ok: false, reason: "no_speech" };
     } finally {
-      this.busy = false;
+      this.inFlight = false;
       this.rec = null;
     }
   }

@@ -147,7 +147,30 @@ export function useConversation(o: ConversationOptions) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // Offline is announced at once, not only on the next tap (M0 card H3).
+  useEffect(() => {
+    const off = () => {
+      opts.current.recognizer.abort();
+      setFailure("offline");
+      setDemo(true);
+    };
+    const on = () => setFailure((f) => (f === "offline" ? null : f));
+    window.addEventListener("offline", off);
+    window.addEventListener("online", on);
+    if (!navigator.onLine) off();
+    return () => {
+      window.removeEventListener("offline", off);
+      window.removeEventListener("online", on);
+    };
+  }, []);
+
+  // Rapid taps wedged Chrome's recogniser in M0 (card H5): ignore taps while it starts or stops,
+  // and any second tap within half a second.
+  const lastTap = useRef(0);
   const micTap = () => {
+    const now = performance.now();
+    if (now - lastTap.current < 500 || opts.current.recognizer.busy?.()) return;
+    lastTap.current = now;
     if (status === "listening") return opts.current.recognizer.stop();
     if (status === "saving") return;
     setDemo(false);

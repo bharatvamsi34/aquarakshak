@@ -14,7 +14,7 @@
     "scan:secrets": "node scripts/scan-secrets.ts",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
-    "test": "node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\"",
+    "test": "node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"web/src/**/*.test.ts\"",
     "typecheck": "tsc -p tsconfig.json && npm run typecheck -w web"
   },
   "devDependencies": {

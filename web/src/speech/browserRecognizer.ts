@@ -1,8 +1,11 @@
 // Web Speech API recognition, lang te-IN. Rules from M0 testing (spikes/m0-speech/RESULTS.md):
 //  - use only the top result (alternatives held 2.08 / 2.0 for "2.8")
 //  - an empty result is a failed turn, not an answer
-//  - Chrome gives no clear error when offline or when the mic is blocked: check those ourselves
-//  - rapid taps can wedge the recogniser: one instance at a time, ignore taps while starting/stopping
+//  - Chrome gives no clear error when offline (Android said "aborted") or when the mic is blocked
+//    (Android returned nothing): check both ourselves
+//  - rapid taps wedged the recogniser (card H5): explicit phases; taps while starting/stopping are ignored
+//  - Windows stopped listening after a 2-second pause (card E5): on desktop, listen continuously and end
+//    ~2.5 s after the last word instead. Android keeps single-phrase mode (its continuous mode repeats results).
 
 import type { ListenResult, Recognizer } from "./types.ts";
 
@@ -20,12 +23,21 @@ type SR = {
   onstart: (() => void) | null;
 };
 
+export type Phase = "idle" | "starting" | "listening" | "stopping";
+
+/** End of speech after this much quiet, in continuous mode. */
+export const PAUSE_MS = 2500;
+/** Give up if nothing at all is heard. */
+export const NO_SPEECH_MS = 8000;
+/** Hard limit for one answer. */
+export const MAX_MS = 20000;
+
 const Ctor = (): (new () => SR) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 };
 
-async function micBlocked(): Promise<boolean> {
+export async function micBlocked(): Promise<boolean> {
   try {
     const st = await navigator.permissions?.query({ name: "microphone" as PermissionName });
     return st?.state === "denied";
@@ -37,32 +49,62 @@ async function micBlocked(): Promise<boolean> {
 export class BrowserRecognizer implements Recognizer {
   readonly kind = "browser" as const;
   private rec: SR | null = null;
-  private busy = false;
+  private _phase: Phase = "idle";
+  private stopRequested = false;
+  private aborted = false;
+  readonly continuous: boolean;
+
+  constructor(opts: { continuous?: boolean } = {}) {
+    this.continuous = opts.continuous ?? !/Android/i.test(navigator.userAgent);
+  }
+
+  get phase(): Phase {
+    return this._phase;
+  }
 
   available(): boolean {
     return Ctor() !== null;
   }
 
+  busy(): boolean {
+    return this._phase === "starting" || this._phase === "stopping";
+  }
+
   async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
     const C = Ctor();
     if (!C) return { ok: false, reason: "unavailable" };
-    if (this.busy) return { ok: false, reason: "busy" };
-    if (!navigator.onLine) return { ok: false, reason: "offline" };
-    if (await micBlocked()) return { ok: false, reason: "not_allowed" };
+    if (this._phase !== "idle") return { ok: false, reason: "busy" };
+    this._phase = "starting";
+    this.stopRequested = false;
+    this.aborted = false;
+    if (!navigator.onLine) return this.idle({ ok: false, reason: "offline" });
+    if (await micBlocked()) return this.idle({ ok: false, reason: "not_allowed" });
+    if (this.stopRequested) return this.idle({ ok: false, reason: "aborted" });
 
-    this.busy = true;
     return new Promise<ListenResult>((resolve) => {
       const rec = new C();
       this.rec = rec;
       rec.lang = "te-IN";
       rec.interimResults = true;
       rec.maxAlternatives = 1;
-      rec.continuous = false;
+      rec.continuous = this.continuous;
       let finalText = "";
       let interim = "";
       let error: string | null = null;
-      const guard = window.setTimeout(() => rec.stop(), 15_000);
+      let pauseTimer = 0;
+      const stopNow = () => {
+        if (this._phase === "listening") {
+          this._phase = "stopping";
+          rec.stop();
+        }
+      };
+      const noSpeech = window.setTimeout(stopNow, NO_SPEECH_MS);
+      const guard = window.setTimeout(stopNow, MAX_MS);
 
+      rec.onstart = () => {
+        this._phase = "listening";
+        if (this.stopRequested) stopNow();
+      };
       rec.onresult = (e) => {
         interim = "";
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -71,39 +113,63 @@ export class BrowserRecognizer implements Recognizer {
           else interim += r[0].transcript;
         }
         onInterim?.((finalText + " " + interim).trim());
+        window.clearTimeout(noSpeech);
+        if (this.continuous) {
+          window.clearTimeout(pauseTimer);
+          pauseTimer = window.setTimeout(stopNow, PAUSE_MS);
+        }
       };
       rec.onerror = (e) => {
         error = e.error;
       };
       rec.onend = () => {
         window.clearTimeout(guard);
+        window.clearTimeout(noSpeech);
+        window.clearTimeout(pauseTimer);
         this.rec = null;
-        this.busy = false;
-        // "stop" keeps a partial phrase that never became final
         const text = (finalText || interim).trim();
-        if (text) return resolve({ ok: true, text });
-        if (error === "not-allowed" || error === "service-not-allowed" || error === "audio-capture") return resolve({ ok: false, reason: "not_allowed", detail: error });
-        if (error === "network") return resolve({ ok: false, reason: navigator.onLine ? "network" : "offline", detail: error });
-        if (error === "aborted") return resolve({ ok: false, reason: "aborted" });
-        if (!navigator.onLine) return resolve({ ok: false, reason: "offline" });
-        resolve({ ok: false, reason: "no_speech", detail: error ?? undefined });
+        void this.classify(text, error).then((r) => resolve(this.idle(r)));
       };
       try {
         rec.start();
       } catch (err) {
         window.clearTimeout(guard);
+        window.clearTimeout(noSpeech);
         this.rec = null;
-        this.busy = false;
-        resolve({ ok: false, reason: "error", detail: err instanceof Error ? err.message : String(err) });
+        resolve(this.idle({ ok: false, reason: "error", detail: err instanceof Error ? err.message : String(err) }));
       }
     });
   }
 
+  private idle(r: ListenResult): ListenResult {
+    this._phase = "idle";
+    return r;
+  }
+
+  private async classify(text: string, error: string | null): Promise<ListenResult> {
+    if (text && !this.aborted) return { ok: true, text };
+    if (this.aborted) return { ok: false, reason: "aborted" };
+    if (error === "not-allowed" || error === "service-not-allowed" || error === "audio-capture") return { ok: false, reason: "not_allowed", detail: error };
+    if (!navigator.onLine) return { ok: false, reason: "offline", detail: error ?? undefined };
+    if (error === "network") return { ok: false, reason: "network", detail: error };
+    // Android airplane mode ended with "aborted" that we did not ask for.
+    if (error === "aborted") return { ok: false, reason: "network", detail: "aborted" };
+    // Android with a blocked mic returned nothing at all: check the permission before calling it silence.
+    if (await micBlocked()) return { ok: false, reason: "not_allowed" };
+    return { ok: false, reason: "no_speech", detail: error ?? undefined };
+  }
+
   stop(): void {
-    this.rec?.stop();
+    if (this._phase === "starting") this.stopRequested = true;
+    else if (this._phase === "listening" && this.rec) {
+      this._phase = "stopping";
+      this.rec.stop();
+    }
   }
 
   abort(): void {
+    this.aborted = true;
+    if (this._phase === "starting") this.stopRequested = true;
     this.rec?.abort();
   }
 }

@@ -38,8 +38,14 @@ const MODE_STAGE: Record<Exclude<Mode, "emergency">, { te: string; en: string }>
 };
 
 const FAILURE_TEXT: Record<ListenFailure, { te: string; en: string }> = {
-  not_allowed: { te: "మైక్‌కు అనుమతి లేదు.", en: "Microphone permission is blocked. Allow it in the browser's site settings, or use demo mode below." },
-  offline: { te: "ఇంటర్నెట్ లేదు. మీ డేటా సురక్షితంగా ఉంది.", en: "No internet: browser speech recognition needs a connection. Your saved data is safe. Demo mode is on." },
+  not_allowed: {
+    te: "మైక్‌కు అనుమతి లేదు. బ్రౌజర్‌లో చిరునామా పక్కన ఉన్న గుర్తు నొక్కి మైక్‌ను అనుమతించండి. అప్పటివరకు కింద వాక్యాలు నొక్కవచ్చు.",
+    en: "The microphone is blocked. Tap the icon next to the web address and allow the microphone. Until then, tap the sample phrases below (demo mode).",
+  },
+  offline: {
+    te: "ఇంటర్నెట్ లేదు. మాటలు గుర్తించడానికి ఇంటర్నెట్ కావాలి. మీ డేటా సురక్షితంగా ఉంది. కింద వాక్యాలు నొక్కవచ్చు.",
+    en: "No internet: speech recognition needs a connection. Your saved data is safe. Demo mode is on until the connection returns.",
+  },
   network: { te: "మాటల సేవ అందుబాటులో లేదు. మీ డేటా సురక్షితంగా ఉంది.", en: "The speech service could not be reached. Your saved data is safe. Demo mode is on." },
   unavailable: { te: "ఈ బ్రౌజర్‌లో మాటలు గుర్తించే సౌకర్యం లేదు.", en: "This browser has no speech recognition. Demo mode is on: use Chrome for voice." },
   error: { te: "మైక్ ప్రారంభం కాలేదు.", en: "The microphone could not start. Demo mode is on." },

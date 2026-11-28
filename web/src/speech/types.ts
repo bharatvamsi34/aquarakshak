@@ -13,6 +13,8 @@ export interface Recognizer {
   stop(): void;
   /** Stop listening and discard. */
   abort(): void;
+  /** True while the microphone is starting or stopping: taps are ignored then. */
+  busy?(): boolean;
 }
 
 export type VoiceMode = "clips" | "device" | "partial-clips" | "server" | "none";
