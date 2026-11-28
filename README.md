@@ -71,6 +71,19 @@ by itself when the microphone is blocked or there is no speech recognition.)
 4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** and the follow-up card.
 5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
 
+## Screens
+
+Phone size, demo mode, sample data. Every Telugu line has its English gloss underneath.
+All screens: [Docs/screenshots](Docs/screenshots/) · evidence per acceptance test: [Docs/ACCEPTANCE.md](Docs/ACCEPTANCE.md).
+
+| Home | Report → “Pond 2?” | Recall: only recorded history |
+|---|---|---|
+| <img src="Docs/screenshots/01-home.jpg" width="240" alt="Home screen: big mic, ponds, badges"> | <img src="Docs/screenshots/02-report.jpg" width="240" alt="The report and the question: do you mean Pond 2?"> | <img src="Docs/screenshots/03-recall.jpg" width="240" alt="Pond 2's last feed, DO and concern, with dates"> |
+| **2.8 read back digit by digit, unit asked** | **Low-oxygen warning + MPEDA source** | **Technician summary** |
+| <img src="Docs/screenshots/04-reading.jpg" width="240" alt="Oxygen two point eight read back; mg/L or ppm"> | <img src="Docs/screenshots/06-guidance.jpg" width="240" alt="Reported, measured and next steps, with the MPEDA source"> | <img src="Docs/screenshots/07-technician-summary.jpg" width="240" alt="Facts-only summary to share with a technician"> |
+| **Next day: follow-up** | **After the call: medicine flagged** | **Checklist by voice** |
+| <img src="Docs/screenshots/09-followup.jpg" width="240" alt="Follow-up with DO 5 ppm, not below 4"> | <img src="Docs/screenshots/11-after-the-call.jpg" width="240" alt="Medicine step stored in the farmer's words and flagged"> | <img src="Docs/screenshots/13-technician-steps.jpg" width="240" alt="Technician steps: checklist and flagged medicine item"> |
+
 ## What works without keys, and what needs one
 
 | Feature | No key | `SARVAM_API_KEY` set |
@@ -156,7 +169,14 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   the live service.
 - Uploading or transcribing the technician's call recording is out of scope (roadmap).
 
-## Built by voice
+## Built by voice with Wispr Flow and Claude Code
 
-Built by BV, solo, between 27 and 30 Nov 2026, **by voice with [Wispr Flow](https://wisprflow.ai) and Claude Code**.
-Instructions to the coding agent were spoken, not typed.
+Built by BV, solo, between 27 and 30 Nov 2026.
+
+- **Spoken, not typed:** every instruction to the coding agent was dictated with [Wispr Flow](https://wisprflow.ai):
+  plans, approvals, test reports, corrections.
+- **Claude Code wrote the code**, one approved milestone at a time (M0 speech check → M1 skeleton → M2 state machine →
+  M3 speech and demo mode → M4 diary and summary → M5 After the call → M6 Sarvam → M7 release), with small commits.
+- **Tested before it was built:** M0 was an 82-scenario Telugu speech test run by voice on a phone and a laptop;
+  its recorded transcripts are now automated tests.
+- The product itself is the same idea for farmers: the work is done by speaking.
