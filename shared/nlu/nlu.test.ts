@@ -140,3 +140,12 @@ test("feed quantity and since-when", () => {
   assert.equal(detectSinceDays("ఈ రోజు ఉదయం నుంచి"), 0);
   assert.equal(detectSinceDays("ఒక వారం"), null); // "ఒక" is not read as a number: the farmer's words are kept instead
 });
+
+test("English gloss of the farmer's words, from what the program understood", async () => {
+  const { glossFarmer } = await import("./gloss.ts");
+  assert.equal(glossFarmer("రెండో చెరువులో రొయ్యలు మేత తినడం లేదు, నీళ్ల రంగు మారింది", PONDS), "understood: Pond 2 · Prawns off-feed · Water colour changed");
+  assert.equal(glossFarmer("ఆక్సిజన్ 2.8", PONDS), "understood: Oxygen (DO) · number 2.8");
+  assert.equal(glossFarmer("అవును", PONDS), "understood: yes");
+  assert.equal(glossFarmer("mg per litre", PONDS), "understood: mg/L");
+  assert.equal(glossFarmer("బాగుంది", PONDS), "not understood by the app");
+});

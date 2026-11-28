@@ -160,7 +160,7 @@ export function Conversation(p: ConversationProps) {
         {c.reply && c.reply.buttons.length > 0 && !done && (
           <div className={`big-buttons n${c.reply.buttons.length}`}>
             {c.reply.buttons.map((b) => (
-              <button key={b.value} type="button" className={`big-btn ${b.kind ?? ""}`} onClick={() => c.tap(b.value, `${b.te} (${b.en})`)} disabled={c.status === "saving"}>
+              <button key={b.value} type="button" className={`big-btn ${b.kind ?? ""}`} onClick={() => c.tap(b.value, b.te, b.en)} disabled={c.status === "saving"}>
                 <span lang="te">{b.te}</span>
                 <span className="en">{b.en}</span>
               </button>
@@ -176,7 +176,7 @@ export function Conversation(p: ConversationProps) {
             </div>
             <div className="demo-phrases">
               {phrases.map((ph) => (
-                <button key={ph.te} type="button" className="demo-phrase" onClick={() => c.demoSay(ph.te)} disabled={c.status === "saving"}>
+                <button key={ph.te} type="button" className="demo-phrase" onClick={() => c.demoSay(ph.te, ph.en)} disabled={c.status === "saving"}>
                   <span lang="te">{ph.te}</span>
                   <span className="en">{ph.en}</span>
                 </button>
@@ -286,6 +286,7 @@ function TurnView(props: {
   return (
     <div className={`bubble farmer src-${t.source}`}>
       <span className="said" lang="te">{t.text}</span>
+      <span className="en gloss">{t.gloss}</span>
       <span className="src">
         {label.te} <span className="en">{label.en}</span>
         {props.editable && (

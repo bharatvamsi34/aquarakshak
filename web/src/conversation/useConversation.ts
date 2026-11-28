@@ -4,10 +4,11 @@ import type { Line } from "../../../shared/speech/lines.ts";
 import type { Concern } from "../../../shared/types.ts";
 import { api } from "../api.ts";
 import type { ListenFailure, Recognizer, Speaker } from "../speech/types.ts";
+import { glossFarmer } from "../../../shared/nlu/gloss.ts";
 
 export type Source = "mic" | "demo" | "typed" | "edited" | "button";
 
-type NewTurn = { who: "app"; lines: Line[] } | { who: "farmer"; text: string; source: Source; before: Session };
+type NewTurn = { who: "app"; lines: Line[] } | { who: "farmer"; text: string; source: Source; before: Session; gloss: string };
 export type Turn = NewTurn & { id: number };
 
 export type Status = "idle" | "listening" | "speaking" | "saving";
@@ -99,10 +100,13 @@ export function useConversation(o: ConversationOptions) {
 
   /** Feed one input to the state machine, show and speak the reply, then act on it. */
   const apply = useCallback(
-    async (input: Input, farmer: { text: string; source: Source } | null, base?: Session): Promise<void> => {
+    async (input: Input, farmer: { text: string; source: Source; gloss?: string } | null, base?: Session): Promise<void> => {
       const s = base ?? session.current;
       if (!s) return;
-      if (farmer) push({ who: "farmer", text: farmer.text, source: farmer.source, before: s });
+      if (farmer) {
+        const gloss = farmer.gloss ?? glossFarmer(farmer.text, opts.current.ctx().ponds);
+        push({ who: "farmer", text: farmer.text, source: farmer.source, before: s, gloss });
+      }
       const r = step(s, input, opts.current.ctx());
       session.current = r.session;
       setReply(r);
@@ -178,12 +182,12 @@ export function useConversation(o: ConversationOptions) {
     void listen();
   };
 
-  const tap = (value: string, label: string) => {
+  const tap = (value: string, te: string, en: string) => {
     if (status === "listening") opts.current.recognizer.abort();
-    void apply({ type: "tap", value }, { text: label, source: "button" });
+    void apply({ type: "tap", value }, { text: te, source: "button", gloss: en });
   };
 
-  const demoSay = (text: string) => void apply({ type: "heard", text }, { text, source: "demo" });
+  const demoSay = (text: string, en?: string) => void apply({ type: "heard", text }, { text, source: "demo", gloss: en });
   const typed = (text: string) => text.trim() && void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "typed" });
 
   /** Correct the last thing the farmer said: rewind to just before it and apply the corrected text. */
