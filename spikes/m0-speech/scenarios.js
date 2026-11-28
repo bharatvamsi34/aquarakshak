@@ -14,7 +14,7 @@ const KW_REPORT = [
 ];
 const KW_YES = ["అవును", "avunu", "yes"];
 const KW_NO = ["కాదు", "kaadu", "no"];
-const OXY = ["oxygen", "ఆక్సిజన్", "do", "డీవో", "డీఓ"];
+const OXY = ["oxygen", "ఆక్సిజన్", "do", "డీవో", "డీఓ", "డిఓ", "డి ఓ", "డివో", "డి వో"];
 const DO28 = { say: "DO two point eight", gloss: "DO 2.8 (English words)", num: 2.8, notNum: 28, kw: [OXY] };
 const TE28 = { say: "ఆక్సిజన్ రెండు పాయింట్ ఎనిమిది", gloss: "Oxygen two point eight (Telugu numbers)", num: 2.8, notNum: 28, kw: [OXY] };
 const REP = { say: REPORT, gloss: REPORT_GLOSS, kw: KW_REPORT };
@@ -55,7 +55,7 @@ const SCENARIOS = [
   { id: "B6", g: "B", kind: "stt", say: "తూర్పు చెరువు", gloss: "East pond", kw: [["తూర్పు", "east", "ఈస్ట్"]] },
   { id: "B7", g: "B", kind: "stt", say: "పడమర చెరువు", gloss: "West pond", kw: [["పడమర", "west", "వెస్ట్"]] },
   { id: "B8", g: "B", kind: "stt", say: "check tray లో మేత మిగిలింది", gloss: "Feed left over in the check tray", kw: [["check", "చెక్"], ["tray", "ట్రే"]] },
-  { id: "B9", g: "B", kind: "stt", say: "DO తక్కువగా ఉంది", gloss: "DO is low", kw: [["do", "డీవో", "డీఓ", "డి ఓ", "డూ"], ["తక్కువ", "low"]] },
+  { id: "B9", g: "B", kind: "stt", say: "DO తక్కువగా ఉంది", gloss: "DO is low", kw: [OXY, ["తక్కువ", "low"]] },
   { id: "B10", g: "B", kind: "stt", say: "నీళ్లు ఆకుపచ్చగా ఉన్నాయి", gloss: "Water is green", kw: [["ఆకుపచ్చ", "green", "గ్రీన్"]] },
   { id: "B11", g: "B", kind: "stt", say: "aerator పని చేస్తోంది", gloss: "Aerator is working", kw: [["aerator", "ఏరేటర్", "ఎరేటర్", "ఏరియేటర్"]] },
 
