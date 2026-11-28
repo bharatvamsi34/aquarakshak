@@ -62,6 +62,66 @@ test("unknown pond is 404", async () => {
   assert.equal((await fetch(base + "/api/ponds/pond-9")).status, 404);
 });
 
+const nowIso = () => new Date().toISOString();
+const session = (over: Record<string, unknown> = {}) => ({
+  pondId: "pond-2",
+  report: { text: "రెండో చెరువులో రొయ్యలు మేత తినడం లేదు", symptoms: ["off_feed", "not_a_code"] },
+  since: { text: "రెండు రోజుల నుంచి", days: 2 },
+  feed: { text: "24 కేజీలు", kg: 24 },
+  tested: false,
+  readings: [{ param: "do", value: 2.8, unit: "mg/L", takenAt: nowIso() }],
+  ...over,
+});
+const postRaw = (path: string, body: unknown) =>
+  fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+test("a confirmed session saves readings, opens a concern and stores server-computed guidance", async () => {
+  const res = await postRaw("/api/ponds/pond-2/sessions", session());
+  assert.equal(res.status, 201);
+  const out = (await res.json()) as { id: number; concernId: number; doLow: boolean };
+  assert.equal(out.doLow, true);
+  const p2 = (await get<PondOverview[]>("/api/ponds"))[1];
+  assert.equal(p2.lastDo?.value, 2.8);
+  assert.equal(p2.openConcerns, 1);
+  const d = await get<{ items: DiaryItem[] }>("/api/ponds/pond-2/diary");
+  const entry = d.items.find((i) => i.kind === "session")!;
+  const g = entry.data.guidance as { doLow: boolean; source: { url: string } };
+  assert.equal(g.doLow, true);
+  assert.equal(g.source.url, "https://mpeda.gov.in/?page_id=728");
+  // unknown symptom codes are dropped, not stored
+  assert.deepEqual((entry.data.report as { symptoms: string[] }).symptoms, ["off_feed"]);
+  // Pond 1 is untouched
+  const d1 = await get<{ items: DiaryItem[] }>("/api/ponds/pond-1/diary");
+  assert.ok(!d1.items.some((i) => i.kind === "session"));
+  assert.equal((await get<PondOverview[]>("/api/ponds"))[0].lastDo?.value, 5.1);
+});
+
+test("impossible values, wrong units and mismatched ponds are rejected", async () => {
+  const bad = [
+    session({ readings: [{ param: "do", value: 28, unit: "mg/L", takenAt: nowIso() }] }),
+    session({ readings: [{ param: "ph", value: 15, unit: "pH", takenAt: nowIso() }] }),
+    session({ readings: [{ param: "do", value: -1, unit: "mg/L", takenAt: nowIso() }] }),
+    session({ readings: [{ param: "do", value: 4, unit: "pH", takenAt: nowIso() }] }),
+    session({ readings: [{ param: "virus", value: 4, unit: "mg/L", takenAt: nowIso() }] }),
+    session({ readings: [{ param: "do", value: 4, unit: "mg/L", takenAt: "2020-01-01T00:00:00Z" }] }),
+    session({ pondId: "pond-1" }),
+    session({ feed: { text: "x", kg: -3 } }),
+  ];
+  for (const b of bad) assert.equal((await postRaw("/api/ponds/pond-2/sessions", b)).status, 400, JSON.stringify(b).slice(0, 120));
+});
+
+test("follow-up appends to the same pond and closes the concern when feeding improved and DO is not low", async () => {
+  const [c] = (await get<Array<{ id: number; pondId: string }>>("/api/followups")).filter((x) => x.pondId === "pond-2");
+  const res = await postRaw(`/api/concerns/${c.id}/followups`, {
+    pondId: "pond-2", concernId: c.id, feedingImproved: true, readings: [{ param: "do", value: 5.2, unit: "ppm", takenAt: nowIso() }],
+  });
+  assert.equal(res.status, 201);
+  assert.equal(((await res.json()) as { closed: boolean }).closed, true);
+  assert.equal((await get<unknown[]>("/api/followups")).length, 0);
+  const again = await postRaw(`/api/concerns/${c.id}/followups`, { pondId: "pond-2", concernId: c.id, feedingImproved: true, readings: [] });
+  assert.equal(again.status, 409);
+});
+
 test("simulate next day advances crop day; reset restores it", async () => {
   await post("/api/demo/next-day");
   assert.equal((await get<PondOverview[]>("/api/ponds"))[0].cropDay, 36);

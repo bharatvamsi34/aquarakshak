@@ -7,6 +7,9 @@ import { Clock } from "./clock.ts";
 import { seedSample } from "./seed.ts";
 import type { ServerConfig } from "./config.ts";
 import * as repo from "./repo.ts";
+import { HttpError } from "./errors.ts";
+import { saveFollowup, saveSession } from "./records.ts";
+import { followupFrom, sessionFrom } from "./validate.ts";
 import type { AppConfig } from "../../shared/types.ts";
 
 export interface AppDeps {
@@ -15,13 +18,7 @@ export interface AppDeps {
   realNow?: () => number;
 }
 
-export class HttpError extends Error {
-  status: number;
-  constructor(status: number, message: string) {
-    super(message);
-    this.status = status;
-  }
-}
+export { HttpError };
 
 export function createApp({ db, config, realNow = Date.now }: AppDeps) {
   const clock = new Clock(Number(getMeta(db, "day_offset") ?? 0), realNow);
@@ -68,6 +65,19 @@ export function createApp({ db, config, realNow = Date.now }: AppDeps) {
 
   app.get("/api/followups", (_req, res) => {
     res.json(repo.openConcerns(db));
+  });
+
+  app.post("/api/ponds/:id/sessions", (req, res) => {
+    const pond = pondOr404(req.params.id);
+    const payload = sessionFrom(req.body, pond.id, clock.nowMs());
+    res.status(201).json(saveSession(db, clock, payload));
+  });
+
+  app.post("/api/concerns/:id/followups", (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id)) throw new HttpError(400, "bad concern id");
+    const payload = followupFrom(req.body, id, clock.nowMs());
+    res.status(201).json(saveFollowup(db, clock, payload));
   });
 
   app.post("/api/demo/reset", (_req, res) => {
