@@ -171,8 +171,12 @@ export function createApp(deps: AppDeps) {
     });
   }
 
-  app.use("/api", (_req, res) => {
-    res.status(404).json({ error: "not found" });
+  app.use("/api", (req, res) => {
+    // Read and discard any request body first: answering before it is read can reset the
+    // connection, so the client would see a dropped connection instead of a clean 404.
+    req.resume();
+    req.on("end", () => res.status(404).json({ error: "not found" }));
+    if (req.readableEnded) res.status(404).json({ error: "not found" });
   });
 
   // The built web app. In development Vite serves it instead.

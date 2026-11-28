@@ -12,6 +12,7 @@
     "record": "npm run build && node server/src/index.ts --recorder",
     "clips:sarvam": "node scripts/gen-clips-sarvam.ts",
     "scan:secrets": "node scripts/scan-secrets.ts",
+    "check": "npm test && npm run typecheck && npm run scan:secrets",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
     "test": "node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\" \"web/src/**/*.test.ts\"",
