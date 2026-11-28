@@ -3,172 +3,374 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AquaRakshak M0: Telugu speech test</title>
+<title>AquaRakshak M0: speech test runner</title>
 <style>
-  body { font-family: system-ui, "Noto Sans Telugu", sans-serif; margin: 0; padding: 16px; max-width: 720px; margin-inline: auto; background: #f4f8f9; color: #12303a; }
-  h1 { font-size: 1.3rem; margin: 0 0 4px; }
-  h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  section { background: #fff; border-radius: 12px; padding: 14px; margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
-  .gloss { font-size: .8rem; color: #5b7580; }
-  .ok { color: #11753a; font-weight: 600; } .bad { color: #b3261e; font-weight: 600; }
-  #mic { width: 120px; height: 120px; border-radius: 50%; border: 0; font-size: 2.6rem; background: #0b6e8a; color: #fff; display: block; margin: 8px auto; }
-  #mic.on { background: #b3261e; }
-  button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #0b6e8a; background: #e7f3f6; margin: 4px 4px 4px 0; text-align: left; }
-  #interim { color: #5b7580; min-height: 1.4em; }
-  #finals li { margin-bottom: 6px; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, "Noto Sans Telugu", sans-serif; margin: 0; background: #f2f7f8; color: #12303a; }
+  header { position: sticky; top: 0; background: #0b4f63; color: #fff; padding: 10px 14px 8px; z-index: 2; }
+  header h1 { font-size: 1rem; margin: 0; }
+  header .sub { font-size: .75rem; opacity: .8; }
+  #bar { height: 6px; background: rgba(255,255,255,.25); border-radius: 3px; margin: 6px 0 4px; }
+  #fill { height: 100%; background: #7fe0a0; border-radius: 3px; width: 0; }
+  nav { display: flex; gap: 6px; margin-top: 6px; }
+  nav button { flex: 1; background: rgba(255,255,255,.12); color: #fff; border: 0; padding: 8px; border-radius: 6px; font: inherit; font-size: .85rem; }
+  nav button.on { background: #fff; color: #0b4f63; font-weight: 600; }
+  main { max-width: 680px; margin: 0 auto; padding: 12px; }
+  .card { background: #fff; border-radius: 14px; padding: 14px; box-shadow: 0 1px 4px rgba(0,0,0,.08); margin-bottom: 12px; }
+  .grp { font-size: .8rem; font-weight: 700; color: #0b6e8a; text-transform: uppercase; letter-spacing: .03em; }
+  .setup { font-size: .85rem; background: #eef6f8; border-radius: 8px; padding: 8px; margin: 6px 0; }
+  .how { font-size: 1rem; font-weight: 700; color: #8a4b00; background: #fff4e0; border-radius: 8px; padding: 8px; margin: 6px 0; }
+  .say { font-size: 1.45rem; font-weight: 600; margin: 10px 0 2px; line-height: 1.45; }
+  .gloss { font-size: .82rem; color: #5b7580; }
+  .expect { font-size: .82rem; margin-top: 6px; }
+  .mic { width: 110px; height: 110px; border-radius: 50%; border: 0; font-size: 2.5rem; background: #0b6e8a; color: #fff; display: block; margin: 14px auto 4px; }
+  .mic.on { background: #b3261e; animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.06); } }
+  .status { text-align: center; font-size: .85rem; color: #5b7580; min-height: 1.3em; }
+  .heard { background: #f7fafb; border: 1px solid #dde8ec; border-radius: 10px; padding: 10px; margin-top: 10px; }
+  .heard .best { font-size: 1.15rem; font-weight: 600; }
+  .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: .78rem; font-weight: 700; margin-top: 6px; }
+  .pass { background: #d9f2e1; color: #11622f; } .partial { background: #fff0cc; color: #7a5200; }
+  .fail { background: #fbdcd9; color: #93201a; } .manual, .skip { background: #e4e9ec; color: #3c5560; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .row button { flex: 1; min-width: 90px; }
+  button { font: inherit; padding: 12px; border-radius: 10px; border: 1px solid #b9cfd6; background: #fff; }
+  button.sel { outline: 3px solid #0b6e8a; font-weight: 700; }
+  button.v-pass { background: #e6f6ea; } button.v-partial { background: #fff6dd; } button.v-fail { background: #fde8e6; }
+  button.primary { background: #0b6e8a; color: #fff; border: 0; font-weight: 600; }
+  input, select { font: inherit; padding: 10px; border-radius: 8px; border: 1px solid #b9cfd6; width: 100%; margin-top: 4px; }
+  label { display: block; font-size: .85rem; margin-top: 10px; }
   table { border-collapse: collapse; width: 100%; font-size: .85rem; }
-  td { border-top: 1px solid #e2eaed; padding: 4px; }
-  tr.te { background: #e6f6ea; font-weight: 600; }
-  select { font: inherit; padding: 6px; max-width: 100%; }
-  textarea { width: 100%; box-sizing: border-box; height: 140px; font: .8rem monospace; }
+  td, th { border-top: 1px solid #e2eaed; padding: 6px 4px; text-align: left; vertical-align: top; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .chip { padding: 6px 9px; border-radius: 8px; font-size: .8rem; border: 1px solid #d0dde2; background: #fff; min-width: 46px; }
+  .chip.cur { outline: 2px solid #0b6e8a; }
+  .ok { color: #11753a; font-weight: 600; } .bad { color: #b3261e; font-weight: 600; }
+  textarea { width: 100%; height: 180px; font: .75rem monospace; }
 </style>
 </head>
 <body>
-<h1>AquaRakshak M0: Telugu speech test</h1>
-<p class="gloss">Throwaway test page. Not part of the product.</p>
+<header>
+  <h1>AquaRakshak M0 · Speech test runner</h1>
+  <div class="sub">Throwaway test tool, not part of the product. Results are saved on this device.</div>
+  <div id="bar"><div id="fill"></div></div>
+  <div class="sub" id="progress"></div>
+  <nav>
+    <button data-view="setup">Setup</button>
+    <button data-view="run">Test</button>
+    <button data-view="list">All</button>
+    <button data-view="results">Results</button>
+  </nav>
+</header>
+<main id="app"></main>
 
-<section>
-  <h2>1. Environment</h2>
-  <div id="env"></div>
-</section>
-
-<section>
-  <h2>2. Recognition (te-IN)</h2>
-  <button id="mic" aria-label="Start listening">🎤</button>
-  <p id="status" class="gloss" style="text-align:center">Tap the mic, read a phrase below, then wait.</p>
-  <p id="interim"></p>
-  <ol id="finals"></ol>
-  <p><b>Read these aloud, one at a time:</b></p>
-  <ol>
-    <li>రెండో చెరువులో రొయ్యలు మేత తినడం లేదు, నీళ్ల రంగు మారింది.<div class="gloss">Prawns in Pond 2 are off-feed; water colour changed.</div></li>
-    <li>అవును<div class="gloss">Yes</div></li>
-    <li>కాదు<div class="gloss">No</div></li>
-    <li>Oxygen two point eight<div class="gloss">English words, spoken in a Telugu sentence style</div></li>
-    <li>ఆక్సిజన్ రెండు పాయింట్ ఎనిమిది<div class="gloss">Oxygen two point eight (Telugu numbers)</div></li>
-    <li>రెండో చెరువు<div class="gloss">Pond 2</div></li>
-  </ol>
-</section>
-
-<section>
-  <h2>3. Speech output</h2>
-  <label>Voice: <select id="voice"></select></label>
-  <div id="say"></div>
-</section>
-
-<section>
-  <h2>4. Results</h2>
-  <button id="copy">Copy results</button>
-  <textarea id="report" readonly></textarea>
-</section>
-
+<script src="scenarios.js"></script>
+<script src="checks.js"></script>
 <script>
-const log = [];
-const $ = (id) => document.getElementById(id);
-function note(line) { log.push(new Date().toLocaleTimeString() + "  " + line); renderReport(); }
-function renderReport() {
-  $("report").value = ["AquaRakshak M0 report", navigator.userAgent, "", envLines.join("\n"), "", ...log].join("\n");
-}
-
-// ---------- Environment ----------
+const $ = (s) => document.querySelector(s);
+const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-const envLines = [
-  "Secure context (mic allowed): " + window.isSecureContext,
-  "SpeechRecognition available: " + !!SR,
-  "speechSynthesis available: " + ("speechSynthesis" in window),
-];
-function renderEnv(voices) {
-  const te = voices.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("te"));
-  const lines = envLines.slice(0, 3).concat("Voices: " + voices.length + ", Telugu voices: " + (te.map((v) => v.name).join(", ") || "none"));
-  envLines.length = 0; envLines.push(...lines);
-  $("env").innerHTML = lines.map((l) => {
-    const good = /true|Telugu voices: (?!none)/.test(l), bad = /false|Telugu voices: none/.test(l);
-    return `<div class="${good ? "ok" : bad ? "bad" : ""}">${l}</div>`;
-  }).join("") +
-    "<details><summary>All voices</summary><table>" +
-    voices.map((v) => `<tr class="${te.includes(v) ? "te" : ""}"><td>${v.name}</td><td>${v.lang}</td><td>${v.localService ? "on device" : "network"}</td></tr>`).join("") +
-    "</table></details>";
-  renderReport();
+const KEY = "aquarakshak-m0-runner-v1";
+const N = SCENARIOS.length;
+
+function guessDevice() {
+  const ua = navigator.userAgent;
+  const os = /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /iPhone|iPad/.test(ua) ? "iOS" : /Mac/.test(ua) ? "Mac" : "Other";
+  const br = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "Browser";
+  return os + " " + br;
+}
+function fresh() { return { device: guessDevice(), tester: "", other: "", voice: "", idx: 0, view: "setup", results: {} }; }
+let state;
+try { state = JSON.parse(localStorage.getItem(KEY)) || fresh(); } catch { state = fresh(); }
+const save = () => localStorage.setItem(KEY, JSON.stringify(state));
+const res = (id) => (state.results[id] ||= { attempts: [], verdict: null, by: null, note: "" });
+const cur = () => SCENARIOS[state.idx];
+const lastStt = (r) => [...r.attempts].reverse().find((a) => !a.tts);
+
+// ---------- Environment and voices ----------
+const allVoices = () => ("speechSynthesis" in window ? speechSynthesis.getVoices() : []);
+const isTe = (v) => v.lang.toLowerCase().replace("_", "-").startsWith("te");
+function env() {
+  const vs = allVoices();
+  return {
+    secure: window.isSecureContext, recognition: !!SR, synthesis: "speechSynthesis" in window,
+    voices: vs.length, telugu: vs.filter(isTe).map((v) => `${v.name} [${v.lang}${v.localService ? ", on device" : ", network"}]`),
+  };
+}
+function envVerdict(e) {
+  if (!e.secure || !e.recognition) return "fail";
+  return e.telugu.length ? "pass" : "partial";
+}
+if ("speechSynthesis" in window) {
+  speechSynthesis.onvoiceschanged = () => {
+    if (!state.voice) { const te = allVoices().find(isTe); if (te) { state.voice = te.name; save(); } }
+    if (cur().kind === "env" || cur().kind === "tts" || state.view === "setup") render();
+  };
 }
 
 // ---------- Recognition ----------
-let rec = null, listening = false;
-function digitsIn(text) {
-  const m = text.match(/\d+(?:[.,]\d+)?/g);
-  return m ? " | numbers seen: " + m.join(", ") : "";
-}
-if (SR) {
+let rec = null;
+function listen() {
+  if (!SR) return;
+  if (rec) { rec.stop(); return; }
+  const s = cur(), r = res(s.id);
+  const att = { at: new Date().toISOString(), alts: [], error: null };
+  const t0 = performance.now();
   rec = new SR();
-  rec.lang = "te-IN";
-  rec.interimResults = true;
-  rec.maxAlternatives = 3;
-  rec.continuous = false;
-  rec.onstart = () => { listening = true; $("mic").classList.add("on"); $("status").textContent = "Listening…"; };
-  rec.onend = () => { listening = false; $("mic").classList.remove("on"); $("status").textContent = "Stopped. Tap the mic for the next phrase."; $("interim").textContent = ""; };
-  rec.onerror = (e) => { $("status").innerHTML = `<span class="bad">Error: ${e.error}</span>`; note("RECOGNITION ERROR: " + e.error); };
+  rec.lang = "te-IN"; rec.interimResults = true; rec.maxAlternatives = 3; rec.continuous = false;
   rec.onresult = (e) => {
     let interim = "";
     for (let i = e.resultIndex; i < e.results.length; i++) {
-      const r = e.results[i];
-      if (!r.isFinal) { interim += r[0].transcript; continue; }
-      const alts = Array.from(r).map((a) => `${a.transcript.trim()} (${a.confidence ? a.confidence.toFixed(2) : "n/a"})`);
-      const li = document.createElement("li");
-      li.innerHTML = `<b>${alts[0]}</b>${alts.length > 1 ? `<div class="gloss">Alternatives: ${alts.slice(1).join(" · ")}</div>` : ""}`;
-      $("finals").appendChild(li);
-      note("HEARD: " + alts.join("  ||  ") + digitsIn(alts[0]));
+      const x = e.results[i];
+      if (!x.isFinal) { interim += x[0].transcript; continue; }
+      const alts = Array.from(x).map((a) => ({ t: a.transcript.trim(), c: +(a.confidence || 0).toFixed(2) }));
+      if (att.alts.length) att.alts[0].t += " " + alts[0].t; else att.alts = alts;
     }
-    $("interim").textContent = interim;
+    const el = $("#live"); if (el) el.textContent = interim || (att.alts[0] ? att.alts[0].t : "");
   };
-} else {
-  $("mic").disabled = true;
-  $("status").innerHTML = '<span class="bad">Speech recognition is not available in this browser.</span>';
+  rec.onerror = (e) => { att.error = e.error; };
+  rec.onend = () => {
+    att.ms = Math.round(performance.now() - t0);
+    rec = null;
+    r.attempts.push(att); r.verdict = null; r.by = null;
+    save(); render();
+  };
+  try { rec.start(); render(); }
+  catch (err) { rec = null; att.error = "start-failed: " + err.message; r.attempts.push(att); save(); render(); }
 }
-$("mic").onclick = () => {
-  if (!rec) return;
-  if (listening) rec.stop();
-  else { try { rec.start(); } catch (err) { note("START FAILED: " + err.message); } }
-};
 
 // ---------- Speech output ----------
-const lines = [
-  ["రెండో చెరువు గురించేనా?", "Do you mean Pond 2?"],
-  ["ఎప్పటి నుంచి?", "Since when?"],
-  ["ఈ వివరాలు చెరువు డైరీలో సేవ్ చేయనా?", "Save to the pond diary?"],
-  ["మీరు చెప్పింది రెండు పాయింట్ ఎనిమిది. సరేనా?", "You said two point eight. Correct?"],
-];
-let voices = [];
-function loadVoices() {
-  voices = speechSynthesis.getVoices();
-  const sel = $("voice");
-  sel.innerHTML = voices.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join("");
-  const te = voices.findIndex((v) => v.lang.toLowerCase().replace("_", "-").startsWith("te"));
-  if (te >= 0) sel.value = te;
-  renderEnv(voices);
-}
-if ("speechSynthesis" in window) {
-  loadVoices();
-  speechSynthesis.onvoiceschanged = loadVoices;
-}
-$("say").innerHTML = lines.map(([te, en], i) => `<button data-i="${i}">🔊 ${te}<div class="gloss">${en}</div></button>`).join("");
-$("say").onclick = (e) => {
-  const b = e.target.closest("button"); if (!b) return;
-  const text = lines[b.dataset.i][0];
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = "te-IN";
-  const v = voices[$("voice").value]; if (v) u.voice = v;
-  u.onstart = () => note(`SPOKE with "${v ? v.name : "default"}": ${text}`);
-  u.onerror = (ev) => note("SPEECH ERROR: " + ev.error);
+function speak(rate) {
+  const s = cur(), r = res(s.id);
   speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(s.say);
+  u.lang = "te-IN"; u.rate = rate;
+  const v = allVoices().find((x) => x.name === state.voice);
+  if (v) u.voice = v;
+  const att = { at: new Date().toISOString(), tts: true, voice: v ? `${v.name} (${v.lang})` : "browser default", rate, error: null };
+  u.onerror = (e) => { att.error = e.error; save(); render(); };
+  r.attempts.push(att); save();
   speechSynthesis.speak(u);
-};
+  render();
+}
 
-// ---------- Report ----------
-$("copy").onclick = async () => {
-  renderReport();
-  try { await navigator.clipboard.writeText($("report").value); $("copy").textContent = "Copied ✓"; }
-  catch { $("report").select(); document.execCommand("copy"); $("copy").textContent = "Copied (fallback)"; }
-  setTimeout(() => ($("copy").textContent = "Copy results"), 2000);
-};
-renderReport();
+// ---------- Verdicts and navigation ----------
+function setVerdict(v) { const r = res(cur().id); r.verdict = v; r.by = "you"; save(); render(); }
+function go(i) {
+  const s = cur(), r = res(s.id);
+  if (!r.verdict) {
+    const a = s.kind === "env" ? { v: envVerdict(env()) } : autoCheck(s, lastStt(r));
+    if (a && a.v !== "manual") { r.verdict = a.v; r.by = "auto"; }
+    if (s.kind === "env") r.env = env();
+  }
+  state.idx = Math.max(0, Math.min(N - 1, i));
+  if (rec) rec.abort();
+  save(); render(); window.scrollTo(0, 0);
+}
+function nextUntested() {
+  const i = SCENARIOS.findIndex((s) => !res(s.id).verdict);
+  return i < 0 ? state.idx : i;
+}
+
+// ---------- Views ----------
+const VERDICT_LABELS = { stt: ["Pass ✓", "Partly", "Fail ✗"], err: ["Pass ✓", "Partly", "Fail ✗"], env: ["Pass ✓", "Partly", "Fail ✗"], tts: ["Clear ✓", "Hard to follow", "No sound / wrong ✗"] };
+
+function viewSetup() {
+  const vs = allVoices();
+  return `<section class="card">
+    <div class="grp">How this works</div>
+    <p>There are ${N} short cards. On each one, read the instruction, tap the 🎤, say the phrase, and wait for it to stop.
+    The page checks the words and numbers it heard and suggests a result. You make the final call with <b>Pass / Partly / Fail</b>.
+    Tap <b>Retry</b> as often as you like; every try is recorded. At the end, open <b>Results</b> and tap <b>Copy report</b>.</p>
+    <p class="gloss">Run the whole set once on each device. About 25–30 minutes per device. Results stay on this device even if you close the page.</p>
+    <label>Device<input id="device" value="${esc(state.device)}"></label>
+    <label>Main tester (name or initials)<input id="tester" value="${esc(state.tester)}" placeholder="e.g. BV"></label>
+    <label>Second speaker for group F (who, age, gender)<input id="other" value="${esc(state.other)}" placeholder="e.g. mother, 55, female"></label>
+    <label>Voice for speech output<select id="voice"><option value="">Browser default</option>${vs.map((v) => `<option ${v.name === state.voice ? "selected" : ""} value="${esc(v.name)}">${isTe(v) ? "★ " : ""}${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select></label>
+    <div class="row"><button class="primary" data-act="start">${Object.keys(state.results).length ? "Continue testing" : "Start testing"}</button></div>
+  </section>`;
+}
+
+function viewRun() {
+  const s = cur(), r = res(s.id), G = GROUPS[s.g];
+  const att = lastStt(r);
+  const a = s.kind === "env" ? null : autoCheck(s, att);
+  let body = "";
+  if (s.kind === "env") {
+    const e = env(), v = envVerdict(e);
+    const line = (ok, text) => `<tr><td class="${ok ? "ok" : "bad"}">${ok ? "✓" : "✗"}</td><td>${text}</td></tr>`;
+    body = `<table>
+      ${line(e.secure, "Page may use the microphone (secure context)")}
+      ${line(e.recognition, "Speech recognition available")}
+      ${line(e.synthesis, "Speech output available")}
+      ${line(e.telugu.length > 0, "Telugu voice: " + (e.telugu.map(esc).join(", ") || "none found (" + e.voices + " voices total)"))}
+    </table><div class="badge ${v}">Suggested: ${v}</div>
+    <p class="gloss">If voices are still loading, wait a moment; this card refreshes by itself.</p>`;
+  } else if (s.kind === "tts") {
+    const vs = allVoices();
+    body = `<label>Voice<select id="voice">${`<option value="">Browser default</option>` + vs.map((v) => `<option ${v.name === state.voice ? "selected" : ""} value="${esc(v.name)}">${isTe(v) ? "★ " : ""}${esc(v.name)} (${esc(v.lang)})</option>`).join("")}</select></label>
+      <div class="row"><button class="primary" data-act="speak" data-rate="1">🔊 Play</button><button data-act="speak" data-rate="0.8">🔊 Play slower</button></div>
+      ${r.attempts.length ? `<div class="status">Played ${r.attempts.length}× · last voice: ${esc(r.attempts.at(-1).voice)}${r.attempts.at(-1).error ? ` · <span class="bad">error: ${esc(r.attempts.at(-1).error)}</span>` : ""}</div>` : ""}`;
+  } else {
+    body = `<button class="mic ${rec ? "on" : ""}" data-act="listen" ${SR ? "" : "disabled"} aria-label="Listen">🎤</button>
+      <div class="status">${!SR ? '<span class="bad">Speech recognition not available in this browser</span>' : rec ? "Listening… speak now. Tap again to stop." : att ? `Try ${r.attempts.length} done. Tap 🎤 to retry.` : "Tap 🎤, then speak."}</div>
+      <div id="live" class="status"></div>
+      ${att ? `<div class="heard">
+        <div class="gloss">Heard (try ${r.attempts.length}, ${att.ms ?? "?"} ms):</div>
+        <div class="best">${att.alts[0] ? esc(att.alts[0].t) : "<span class='bad'>(nothing)</span>"}</div>
+        ${att.alts[0] ? `<div class="gloss">confidence ${att.alts[0].c || "n/a"}${att.alts.length > 1 ? " · alternatives: " + att.alts.slice(1).map((x) => esc(x.t) + " (" + (x.c || "n/a") + ")").join(" · ") : ""}</div>` : ""}
+        ${a && a.nums.length ? `<div class="gloss">Numbers spotted: ${a.nums.join(", ")}</div>` : ""}
+        ${att.error ? `<div class="bad">Error: ${esc(att.error)}</div>` : ""}
+        ${a ? `<div class="badge ${a.v}">Suggested: ${a.v} · ${esc(a.why)}</div>` : ""}
+      </div>` : ""}`;
+  }
+  const L = VERDICT_LABELS[s.kind];
+  const expect = [];
+  if (s.num !== undefined) expect.push(`Expected number: <b>${s.num}</b>`);
+  if (s.notNum !== undefined) expect.push(`must NOT be <b>${s.notNum}</b>`);
+  return `<section class="card">
+    <div class="grp">${esc(G.name)} · ${s.id} · ${state.idx + 1}/${N}</div>
+    <div class="setup">${esc(G.setup)}${s.g === "F" && state.other ? ` <b>Speaker: ${esc(state.other)}</b>` : ""}</div>
+    ${s.how ? `<div class="how">${esc(s.how)}</div>` : ""}
+    <div class="say">${esc(s.say)}</div>
+    <div class="gloss">${esc(s.gloss)}</div>
+    ${expect.length ? `<div class="expect">${expect.join(" · ")}</div>` : ""}
+    ${body}
+    <div class="row">
+      <button class="v-pass ${r.verdict === "pass" ? "sel" : ""}" data-act="verdict" data-v="pass">${L[0]}</button>
+      <button class="v-partial ${r.verdict === "partial" ? "sel" : ""}" data-act="verdict" data-v="partial">${L[1]}</button>
+      <button class="v-fail ${r.verdict === "fail" ? "sel" : ""}" data-act="verdict" data-v="fail">${L[2]}</button>
+    </div>
+    ${r.verdict ? `<div class="gloss" style="margin-top:6px">Saved: <b>${r.verdict}</b> (${r.by === "auto" ? "accepted suggestion" : "your call"})</div>` : ""}
+    <label>Note (optional)<input id="note" value="${esc(r.note)}" placeholder="e.g. said 'two point eight', heard 'to point at'"></label>
+    <div class="row">
+      <button data-act="prev">← Back</button>
+      <button data-act="skip">Skip</button>
+      <button class="primary" data-act="next">${r.verdict || !a || a.v === "manual" ? "Next →" : "Accept & next →"}</button>
+    </div>
+  </section>`;
+}
+
+function viewList() {
+  return Object.entries(GROUPS).map(([g, G]) => `<section class="card"><div class="grp">${esc(G.name)}</div><div class="chips">${
+    SCENARIOS.map((s, i) => [s, i]).filter(([s]) => s.g === g).map(([s, i]) => {
+      const v = res(s.id).verdict;
+      return `<button class="chip ${v || ""} ${i === state.idx ? "cur" : ""}" data-act="jump" data-i="${i}">${s.id}</button>`;
+    }).join("")}</div></section>`).join("");
+}
+
+function tally(ids) {
+  const t = { pass: 0, partial: 0, fail: 0, skip: 0, untested: 0 };
+  ids.forEach((s) => { t[res(s.id).verdict || "untested"]++; });
+  return t;
+}
+function reportText() {
+  const e = env();
+  const L = [
+    "AquaRakshak M0 speech test report",
+    `Device: ${state.device} | Tester: ${state.tester || "?"} | Second speaker: ${state.other || "?"}`,
+    `Generated: ${new Date().toISOString()}`,
+    `UA: ${navigator.userAgent}`,
+    `Env: secure=${e.secure} recognition=${e.recognition} synthesis=${e.synthesis} voices=${e.voices} telugu=[${e.telugu.join("; ")}]`,
+    `Voice chosen for output: ${state.voice || "browser default"}`,
+    "",
+    "SUMMARY",
+  ];
+  for (const [g, G] of Object.entries(GROUPS)) {
+    const t = tally(SCENARIOS.filter((s) => s.g === g));
+    L.push(`${G.name}: ${t.pass} pass, ${t.partial} partly, ${t.fail} fail, ${t.skip} skipped, ${t.untested} untested`);
+  }
+  const all = tally(SCENARIOS);
+  L.push(`TOTAL: ${all.pass} pass, ${all.partial} partly, ${all.fail} fail, ${all.skip} skipped, ${all.untested} untested`, "", "DETAIL");
+  for (const s of SCENARIOS) {
+    const r = res(s.id);
+    const parts = [`${s.id} [${(r.verdict || "untested").toUpperCase()}${r.by === "auto" ? " auto" : ""}]`, `say: ${s.say}`];
+    if (s.how) parts.push(`how: ${s.how}`);
+    if (s.kind === "tts") {
+      const last = r.attempts.at(-1);
+      parts.push(`played ${r.attempts.length}x${last ? ` voice=${last.voice}${last.error ? " error=" + last.error : ""}` : ""}`);
+    } else if (s.kind !== "env") {
+      const tries = r.attempts.filter((x) => !x.tts);
+      tries.forEach((att, i) => {
+        const a = autoCheck(s, att);
+        parts.push(`try${i + 1}: "${att.alts.map((x) => `${x.t} (${x.c || "n/a"})`).join(" || ") || "(nothing)"}"${att.error ? " error=" + att.error : ""}${a ? " → " + a.v + ": " + a.why : ""}`);
+      });
+      if (!tries.length) parts.push("no tries");
+    }
+    if (r.note) parts.push(`note: ${r.note}`);
+    L.push(parts.join(" | "));
+  }
+  return L.join("\n");
+}
+function viewResults() {
+  const rows = Object.entries(GROUPS).map(([g, G]) => {
+    const t = tally(SCENARIOS.filter((s) => s.g === g));
+    return `<tr><td>${esc(G.name)}</td><td class="ok">${t.pass}</td><td>${t.partial}</td><td class="bad">${t.fail}</td><td>${t.skip + t.untested}</td></tr>`;
+  }).join("");
+  return `<section class="card"><div class="grp">Summary · ${esc(state.device)}</div>
+    <table><tr><th>Group</th><th>Pass</th><th>Partly</th><th>Fail</th><th>Not done</th></tr>${rows}</table>
+    <div class="row"><button class="primary" data-act="copy">Copy report</button><button data-act="download">Download JSON</button></div>
+    <div class="row"><button data-act="resume">Go to next untested</button><button data-act="reset">Reset all results</button></div>
+    <label>Report preview<textarea readonly>${esc(reportText())}</textarea></label>
+  </section>`;
+}
+
+function render() {
+  const done = SCENARIOS.filter((s) => res(s.id).verdict).length;
+  $("#fill").style.width = (100 * done / N) + "%";
+  $("#progress").textContent = `${done}/${N} done · ${state.device}`;
+  document.querySelectorAll("nav button").forEach((b) => b.classList.toggle("on", b.dataset.view === state.view));
+  $("#app").innerHTML = { setup: viewSetup, run: viewRun, list: viewList, results: viewResults }[state.view]();
+}
+
+// ---------- Events ----------
+document.addEventListener("click", async (ev) => {
+  const nav = ev.target.closest("nav button");
+  if (nav) { state.view = nav.dataset.view; save(); render(); return; }
+  const b = ev.target.closest("[data-act]");
+  if (!b) return;
+  const act = b.dataset.act;
+  if (act === "start") { state.view = "run"; state.idx = nextUntested(); save(); render(); }
+  else if (act === "listen") listen();
+  else if (act === "speak") speak(Number(b.dataset.rate));
+  else if (act === "verdict") setVerdict(b.dataset.v);
+  else if (act === "next") {
+    if (state.idx < N - 1) go(state.idx + 1);
+    else { go(state.idx); state.view = "results"; save(); render(); }
+  }
+  else if (act === "prev") go(state.idx - 1);
+  else if (act === "skip") { const r = res(cur().id); if (!r.verdict) { r.verdict = "skip"; r.by = "you"; } go(state.idx + 1); }
+  else if (act === "jump") { state.view = "run"; go(Number(b.dataset.i)); }
+  else if (act === "resume") { state.view = "run"; state.idx = nextUntested(); save(); render(); }
+  else if (act === "copy") {
+    const text = reportText();
+    try { await navigator.clipboard.writeText(text); b.textContent = "Copied ✓"; }
+    catch { const ta = document.querySelector("textarea"); ta.select(); document.execCommand("copy"); b.textContent = "Copied (fallback)"; }
+  }
+  else if (act === "download") {
+    const blob = new Blob([JSON.stringify({ ua: navigator.userAgent, env: env(), state, scenarios: SCENARIOS }, null, 2)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `m0-speech-${state.device.replace(/\s+/g, "-").toLowerCase()}.json`;
+    a.click();
+  }
+  else if (act === "reset") { if (confirm("Delete all results on this device?")) { state = fresh(); save(); render(); } }
+});
+// Text fields save as you type without re-rendering, so the next tap is never lost.
+document.addEventListener("input", (ev) => {
+  const id = ev.target.id;
+  if (id === "device" || id === "tester" || id === "other") state[id] = ev.target.value.trim();
+  else if (id === "note") res(cur().id).note = ev.target.value;
+  else return;
+  save();
+});
+document.addEventListener("change", (ev) => {
+  if (ev.target.id !== "voice") return;
+  state.voice = ev.target.value;
+  save();
+});
+
+render();
 </script>
 </body>
 </html>
