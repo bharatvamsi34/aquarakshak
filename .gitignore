@@ -7,5 +7,10 @@ dist/
 *.sqlite-*
 *.db
 data/
-.claude/settings.local.json
 .DS_Store
+
+# Local tool settings (Claude Code launch config, local permissions)
+.claude/
+
+# Private: the build brief with farmer interview notes
+Docs/AQUARAKSHAK_BUILD_BRIEF.md
