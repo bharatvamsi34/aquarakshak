@@ -8,6 +8,8 @@ export interface ServerConfig {
   dbPath: string;
   webDist: string;
   sarvamApiKey: string | null;
+  sarvamTtsModel?: string;
+  sarvamTtsSpeaker?: string;
   speechProvider: "browser" | "sarvam";
   /** Local clip recording (npm run record). Off in Docker. */
   recorder: boolean;
@@ -24,6 +26,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     dbPath: env.DB_PATH || resolve(env.DATA_DIR || "data", "aquarakshak.sqlite"),
     webDist: env.WEB_DIST || resolve("web", "dist"),
     sarvamApiKey: key,
+    sarvamTtsModel: env.SARVAM_TTS_MODEL?.trim() || undefined,
+    sarvamTtsSpeaker: env.SARVAM_TTS_SPEAKER?.trim() || undefined,
     speechProvider,
     recorder: argv.includes("--recorder"),
     clipsDir: env.CLIPS_DIR || resolve("web", "public", "audio", "te"),

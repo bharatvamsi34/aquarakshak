@@ -12,6 +12,7 @@ import { saveFollowup, saveSession, saveTechStep, techSteps, tickTechStep } from
 import { followupFrom, sessionFrom } from "./validate.ts";
 import { clipExt, isClipId, saveClip } from "./clips.ts";
 import { technicianSummary } from "./summary.ts";
+import { sarvamStt, sarvamTts, TtsCache } from "./sarvam.ts";
 import { CLIPS } from "../../shared/speech/lines.ts";
 import type { AppConfig } from "../../shared/types.ts";
 
@@ -19,11 +20,14 @@ export interface AppDeps {
   db: Db;
   config: ServerConfig;
   realNow?: () => number;
+  /** For tests: stands in for the network when calling Sarvam. */
+  fetchImpl?: typeof fetch;
 }
 
 export { HttpError };
 
-export function createApp({ db, config, realNow = Date.now }: AppDeps) {
+export function createApp(deps: AppDeps) {
+  const { db, config, realNow = Date.now } = deps;
   const clock = new Clock(Number(getMeta(db, "day_offset") ?? 0), realNow);
   const pondCount = db.prepare("SELECT COUNT(*) AS n FROM ponds").get() as { n: number };
   if (Number(pondCount.n) === 0) seedSample(db, clock.today());
@@ -119,6 +123,35 @@ export function createApp({ db, config, realNow = Date.now }: AppDeps) {
     clock.offsetDays += 1;
     setMeta(db, "day_offset", String(clock.offsetDays));
     res.json({ ok: true, today: clock.today(), dayOffset: clock.offsetDays });
+  });
+
+  // ---- Sarvam speech proxy (only when SARVAM_API_KEY is set) ----
+  const sarvam = config.sarvamApiKey
+    ? { apiKey: config.sarvamApiKey, ttsModel: config.sarvamTtsModel, ttsSpeaker: config.sarvamTtsSpeaker, fetchImpl: deps.fetchImpl }
+    : null;
+  const ttsCache = new TtsCache();
+  const needKey = () => {
+    if (!sarvam) throw new HttpError(503, "Sarvam: key not set");
+    return sarvam;
+  };
+
+  app.post("/api/speech/stt", express.raw({ type: ["audio/*", "video/webm"], limit: "3mb" }), async (req, res) => {
+    const o = needKey();
+    if (!Buffer.isBuffer(req.body) || req.body.length < 200) throw new HttpError(400, "no audio received");
+    const text = await sarvamStt(o, req.body, String(req.headers["content-type"] ?? "audio/webm"));
+    res.json({ text });
+  });
+
+  app.post("/api/speech/tts", async (req, res) => {
+    const o = needKey();
+    const text = (req.body as { text?: unknown })?.text;
+    if (typeof text !== "string" || !text.trim() || text.length > 600) throw new HttpError(400, "text must be 1 to 600 characters");
+    let audio = ttsCache.get(text);
+    if (!audio) {
+      audio = await sarvamTts(o, text);
+      ttsCache.set(text, audio);
+    }
+    res.type("audio/mpeg").set("cache-control", "private, max-age=86400").send(audio);
   });
 
   // ---- Pre-recorded Telugu clips ----

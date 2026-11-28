@@ -1,0 +1,149 @@
+// Sarvam provider: audio is recorded in the browser and sent to OUR server, which calls Sarvam with the key.
+// The browser never sees the key.
+
+import type { Line } from "../../../shared/speech/lines.ts";
+import type { ListenResult, Recognizer, Speaker, VoiceMode } from "./types.ts";
+import type { LocalSpeaker } from "./speaker.ts";
+
+const MAX_MS = 25_000; // Sarvam REST accepts up to 30 s
+const SILENCE_MS = 1500;
+const NO_SPEECH_MS = 7000;
+
+export class SarvamRecognizer implements Recognizer {
+  readonly kind = "sarvam" as const;
+  private rec: MediaRecorder | null = null;
+  private stream: MediaStream | null = null;
+  private discard = false;
+  private busy = false;
+
+  available(): boolean {
+    return typeof MediaRecorder !== "undefined" && !!navigator.mediaDevices?.getUserMedia;
+  }
+
+  async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
+    if (this.busy) return { ok: false, reason: "busy" };
+    if (!navigator.onLine) return { ok: false, reason: "offline" };
+    this.busy = true;
+    try {
+      try {
+        this.stream ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      } catch {
+        return { ok: false, reason: "not_allowed" };
+      }
+      const blob = await this.record(this.stream, onInterim);
+      if (this.discard) return { ok: false, reason: "aborted" };
+      if (!blob) return { ok: false, reason: "no_speech" };
+      onInterim?.("…");
+      let res: Response;
+      try {
+        res = await fetch("/api/speech/stt", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+      } catch {
+        return { ok: false, reason: navigator.onLine ? "network" : "offline" };
+      }
+      if (!res.ok) return { ok: false, reason: "network", detail: `server ${res.status}` };
+      const { text } = (await res.json()) as { text: string };
+      return text ? { ok: true, text } : { ok: false, reason: "no_speech" };
+    } finally {
+      this.busy = false;
+      this.rec = null;
+    }
+  }
+
+  /** Record until ~1.5 s of silence after speech, a tap on stop, or the time limit. Null if nothing was said. */
+  private record(stream: MediaStream, onInterim?: (t: string) => void): Promise<Blob | null> {
+    this.discard = false;
+    return new Promise((resolve) => {
+      const type = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
+      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      this.rec = rec;
+      const chunks: Blob[] = [];
+      const ctx = new AudioContext();
+      const analyser = ctx.createAnalyser();
+      ctx.createMediaStreamSource(stream).connect(analyser);
+      const buf = new Uint8Array(analyser.fftSize);
+      const t0 = performance.now();
+      let lastLoud = 0;
+      let spoke = false;
+      const tick = window.setInterval(() => {
+        analyser.getByteTimeDomainData(buf);
+        let peak = 0;
+        for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+        const now = performance.now();
+        if (peak > 18) {
+          lastLoud = now;
+          if (!spoke) onInterim?.("🎙");
+          spoke = true;
+        }
+        const done = (spoke && now - lastLoud > SILENCE_MS) || now - t0 > MAX_MS || (!spoke && now - t0 > NO_SPEECH_MS);
+        if (done && rec.state === "recording") rec.stop();
+      }, 100);
+      rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      rec.onstop = () => {
+        window.clearInterval(tick);
+        void ctx.close();
+        resolve(spoke && chunks.length ? new Blob(chunks, { type: rec.mimeType || "audio/webm" }) : null);
+      };
+      rec.start(250);
+    });
+  }
+
+  stop(): void {
+    if (this.rec?.state === "recording") this.rec.stop();
+  }
+
+  abort(): void {
+    this.discard = true;
+    this.stop();
+  }
+}
+
+/** Speaks whole lines with Sarvam through our server; falls back to clips / device voice if that fails. */
+export class SarvamSpeaker implements Speaker {
+  private audio: HTMLAudioElement | null = null;
+  private cancelled = false;
+  private fallback: LocalSpeaker;
+  private failed = false;
+
+  constructor(fallback: LocalSpeaker) {
+    this.fallback = fallback;
+  }
+
+  mode(): VoiceMode {
+    return this.failed ? this.fallback.mode() : "server";
+  }
+
+  async speak(lines: Line[]): Promise<void> {
+    this.cancelled = false;
+    for (const l of lines) {
+      if (this.cancelled) return;
+      const text = l.parts.map((p) => p.te).join(" ");
+      try {
+        const res = await fetch("/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }) });
+        if (!res.ok) throw new Error(String(res.status));
+        const url = URL.createObjectURL(await res.blob());
+        await this.play(url);
+        URL.revokeObjectURL(url);
+      } catch {
+        this.failed = true;
+        await this.fallback.speak([l]);
+      }
+    }
+  }
+
+  stop(): void {
+    this.cancelled = true;
+    this.audio?.pause();
+    this.audio = null;
+    this.fallback.stop();
+  }
+
+  private play(src: string): Promise<void> {
+    return new Promise((resolve) => {
+      const a = new Audio(src);
+      this.audio = a;
+      a.onended = () => resolve();
+      a.onerror = () => resolve();
+      a.play().catch(() => resolve());
+    });
+  }
+}

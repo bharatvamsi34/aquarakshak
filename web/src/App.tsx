@@ -11,7 +11,8 @@ import { Diary } from "./screens/Diary.tsx";
 import { Summary } from "./screens/Summary.tsx";
 import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
 import { LocalSpeaker, loadManifest } from "./speech/speaker.ts";
-import type { Speaker } from "./speech/types.ts";
+import type { Recognizer, Speaker } from "./speech/types.ts";
+import { SarvamRecognizer, SarvamSpeaker } from "./speech/sarvam.ts";
 
 type Screen =
   | { name: "home" }
@@ -43,10 +44,19 @@ export function App() {
   const [busy, setBusy] = useState(false);
   const [speaker, setSpeaker] = useState<Speaker | null>(null);
 
-  const recognizer = useMemo(() => new BrowserRecognizer(), []);
+  // Speech provider: Sarvam through our server when the server has a key, otherwise the browser.
+  const browserRecognizer = useMemo(() => new BrowserRecognizer(), []);
+  const sarvamRecognizer = useMemo(() => new SarvamRecognizer(), []);
+  const useSarvam = config?.speechProvider === "sarvam";
+  const recognizer: Recognizer = useSarvam && sarvamRecognizer.available() ? sarvamRecognizer : browserRecognizer;
+  const [localSpeaker, setLocalSpeaker] = useState<LocalSpeaker | null>(null);
   useEffect(() => {
-    void loadManifest().then((m) => setSpeaker(new LocalSpeaker(m)));
+    void loadManifest().then((m) => setLocalSpeaker(new LocalSpeaker(m)));
   }, []);
+  useEffect(() => {
+    if (!localSpeaker || !config) return;
+    setSpeaker(useSarvam ? new SarvamSpeaker(localSpeaker) : localSpeaker);
+  }, [localSpeaker, config, useSarvam]);
 
   const refresh = useCallback(async () => {
     try {

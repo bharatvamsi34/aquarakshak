@@ -1,0 +1,88 @@
+// Sarvam is tested against a stand-in for the network: no key and no internet needed.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { openDb } from "./db.ts";
+import { createApp } from "./app.ts";
+import { loadConfig } from "./config.ts";
+
+const FAKE_KEY = "test-key-not-real";
+
+async function withApp(key: string | null, fetchImpl: typeof fetch, fn: (base: string) => Promise<void>) {
+  const config = { ...loadConfig(key ? { SARVAM_API_KEY: key } : {}), webDist: "does-not-exist" };
+  const { app } = createApp({ db: openDb(":memory:"), config, fetchImpl });
+  const server = app.listen(0);
+  await new Promise((r) => server.once("listening", r));
+  try {
+    await fn(`http://127.0.0.1:${(server.address() as AddressInfo).port}`);
+  } finally {
+    server.close();
+  }
+}
+
+const noNetwork: typeof fetch = async () => {
+  throw new Error("network must not be used");
+};
+
+test("without a key: speech routes say 'key not set', config shows browser speech, nothing breaks", async () => {
+  await withApp(null, noNetwork, async (base) => {
+    const c = (await (await fetch(base + "/api/config")).json()) as { speechProvider: string; sarvamKeySet: boolean };
+    assert.equal(c.speechProvider, "browser");
+    assert.equal(c.sarvamKeySet, false);
+    const tts = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+    assert.equal(tts.status, 503);
+    assert.match(((await tts.json()) as { error: string }).error, /key not set/);
+    assert.equal((await fetch(base + "/health")).status, 200);
+  });
+});
+
+test("with a key: STT proxies multipart te-IN to Sarvam and never exposes the key", async () => {
+  const calls: { url: string; headers: Record<string, string>; form?: FormData }[] = [];
+  const fake: typeof fetch = async (url, init) => {
+    calls.push({ url: String(url), headers: init?.headers as Record<string, string>, form: init?.body as FormData });
+    return new Response(JSON.stringify({ request_id: "r1", transcript: " ఆక్సిజన్ 2.8 ", language_code: "te-IN" }), { status: 200, headers: { "content-type": "application/json" } });
+  };
+  await withApp(FAKE_KEY, fake, async (base) => {
+    const c = await (await fetch(base + "/api/config")).text();
+    assert.ok(!c.includes(FAKE_KEY));
+    assert.match(c, /"speechProvider":"sarvam"/);
+    const res = await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: new Uint8Array(1000) });
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { text: "ఆక్సిజన్ 2.8" });
+    assert.equal(calls[0].url, "https://api.sarvam.ai/speech-to-text");
+    assert.equal(calls[0].headers["api-subscription-key"], FAKE_KEY);
+    assert.equal(calls[0].form?.get("language_code"), "te-IN");
+    assert.equal(calls[0].form?.get("model"), "saaras:v4");
+    assert.ok(calls[0].form?.get("file") instanceof Blob);
+  });
+});
+
+test("with a key: TTS returns decoded audio, cached for repeated lines", async () => {
+  let n = 0;
+  let sent: Record<string, unknown> = {};
+  const fake: typeof fetch = async (_url, init) => {
+    n++;
+    sent = JSON.parse(String(init?.body));
+    return new Response(JSON.stringify({ audios: [Buffer.from("ID3-fake-mp3").toString("base64")] }), { status: 200 });
+  };
+  await withApp(FAKE_KEY, fake, async (base) => {
+    const post = () => fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ఎప్పటి నుంచి?" }) });
+    const r1 = await post();
+    assert.equal(r1.headers.get("content-type"), "audio/mpeg");
+    assert.equal(Buffer.from(await r1.arrayBuffer()).toString(), "ID3-fake-mp3");
+    await post();
+    assert.equal(n, 1, "second identical line served from cache");
+    assert.equal(sent.language_code, "te-IN");
+    assert.equal(sent.text, "ఎప్పటి నుంచి?");
+  });
+});
+
+test("Sarvam failure is reported as a clear error without upstream details", async () => {
+  const fake: typeof fetch = async () => new Response(JSON.stringify({ error: { code: "rate_limit_exceeded_error", message: "secret detail" } }), { status: 429 });
+  await withApp(FAKE_KEY, fake, async (base) => {
+    const res = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+    assert.equal(res.status, 429);
+    const body = (await res.json()) as { error: string };
+    assert.ok(!body.error.includes("secret detail"));
+  });
+});

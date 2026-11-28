@@ -10,6 +10,8 @@ services:
       # Optional. Leave empty to use the browser's own speech. Never commit a real key.
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       SPEECH_PROVIDER: ${SPEECH_PROVIDER:-}
+      SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
+      SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
     volumes:
       - aquarakshak-data:/data
     restart: unless-stopped
