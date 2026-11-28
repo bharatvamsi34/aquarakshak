@@ -1,0 +1,68 @@
+// Types shared by the server API and the web app.
+
+export type Param = "do" | "ph" | "temp" | "salinity" | "ammonia";
+export type Unit = "mg/L" | "ppm" | "pH" | "°C" | "ppt";
+
+export interface Pond {
+  id: string;
+  number: number;
+  nameEn: string;
+  nameTe: string;
+  sideEn: string;
+  sideTe: string;
+  cropDay: number;
+  isSample: boolean;
+}
+
+export interface Reading {
+  id: number;
+  pondId: string;
+  takenAt: string; // ISO date-time
+  param: Param;
+  value: number;
+  unit: Unit;
+  source: "sample" | "farmer";
+  isSample: boolean;
+}
+
+export interface FeedLog {
+  id: number;
+  pondId: string;
+  date: string; // YYYY-MM-DD
+  qtyKg: number;
+  isSample: boolean;
+}
+
+export interface Concern {
+  id: number;
+  pondId: string;
+  openedAt: string;
+  status: "open" | "closed";
+  symptoms: string[];
+  summaryEn: string;
+  summaryTe: string;
+  closedAt: string | null;
+  isSample: boolean;
+}
+
+export interface PondOverview extends Pond {
+  lastDo: Reading | null;
+  lastFeed: FeedLog | null;
+  lastConcern: Concern | null;
+  openConcerns: number;
+}
+
+export interface AppConfig {
+  speechProvider: "browser" | "sarvam";
+  sarvamKeySet: boolean;
+  today: string; // demo date, YYYY-MM-DD
+  dayOffset: number;
+}
+
+export interface DiaryItem {
+  at: string;
+  kind: "feed" | "reading" | "concern" | "session" | "followup" | "technician";
+  pondId: string;
+  isSample: boolean;
+  data: Record<string, unknown>;
+}

@@ -1,0 +1,111 @@
+import express, { type NextFunction, type Request, type Response } from "express";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import type { Db } from "./db.ts";
+import { getMeta, setMeta } from "./db.ts";
+import { Clock } from "./clock.ts";
+import { seedSample } from "./seed.ts";
+import type { ServerConfig } from "./config.ts";
+import * as repo from "./repo.ts";
+import type { AppConfig } from "../../shared/types.ts";
+
+export interface AppDeps {
+  db: Db;
+  config: ServerConfig;
+  realNow?: () => number;
+}
+
+export class HttpError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createApp({ db, config, realNow = Date.now }: AppDeps) {
+  const clock = new Clock(Number(getMeta(db, "day_offset") ?? 0), realNow);
+  const pondCount = db.prepare("SELECT COUNT(*) AS n FROM ponds").get() as { n: number };
+  if (Number(pondCount.n) === 0) seedSample(db, clock.today());
+
+  const app = express();
+  app.disable("x-powered-by");
+  app.use(express.json({ limit: "100kb" }));
+
+  const pondOr404 = (id: string) => {
+    const pond = repo.getPond(db, id, clock.today());
+    if (!pond) throw new HttpError(404, "pond not found");
+    return pond;
+  };
+
+  app.get("/health", (_req, res) => {
+    db.prepare("SELECT 1").get();
+    res.json({ status: "ok" });
+  });
+
+  app.get("/api/config", (_req, res) => {
+    const body: AppConfig = {
+      speechProvider: config.speechProvider,
+      sarvamKeySet: Boolean(config.sarvamApiKey),
+      today: clock.today(),
+      dayOffset: clock.offsetDays,
+    };
+    res.json(body);
+  });
+
+  app.get("/api/ponds", (_req, res) => {
+    res.json(repo.listPonds(db, clock.today()));
+  });
+
+  app.get("/api/ponds/:id", (req, res) => {
+    res.json(repo.overview(db, pondOr404(req.params.id)));
+  });
+
+  app.get("/api/ponds/:id/diary", (req, res) => {
+    const pond = pondOr404(req.params.id);
+    res.json({ pond, items: repo.diaryFor(db, pond.id) });
+  });
+
+  app.get("/api/followups", (_req, res) => {
+    res.json(repo.openConcerns(db));
+  });
+
+  app.post("/api/demo/reset", (_req, res) => {
+    clock.offsetDays = 0;
+    setMeta(db, "day_offset", "0");
+    seedSample(db, clock.today());
+    res.json({ ok: true, today: clock.today() });
+  });
+
+  app.post("/api/demo/next-day", (_req, res) => {
+    clock.offsetDays += 1;
+    setMeta(db, "day_offset", String(clock.offsetDays));
+    res.json({ ok: true, today: clock.today(), dayOffset: clock.offsetDays });
+  });
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "not found" });
+  });
+
+  // The built web app. In development Vite serves it instead.
+  const index = join(config.webDist, "index.html");
+  if (existsSync(index)) {
+    app.use(express.static(config.webDist, { index: false, maxAge: "1h" }));
+    app.use((req, res, next) => {
+      if (req.method !== "GET") return next();
+      res.sendFile(index);
+    });
+  } else {
+    app.get("/", (_req, res) => {
+      res.type("text").send("AquaRakshak API is running. Build the web app (npm run build) to serve the UI here.");
+    });
+  }
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    const status = err instanceof HttpError ? err.status : 500;
+    if (status === 500) console.error(err);
+    res.status(status).json({ error: err instanceof Error && status !== 500 ? err.message : "internal error" });
+  });
+
+  return { app, clock };
+}

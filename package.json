@@ -1,0 +1,21 @@
+{
+  "name": "aquarakshak",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "AquaRakshak: a Telugu voice companion for the first 10 minutes of a shrimp pond emergency",
+  "workspaces": ["server", "web"],
+  "engines": { "node": ">=24.21.0" },
+  "scripts": {
+    "start": "node server/src/index.ts",
+    "dev:server": "node --watch server/src/index.ts",
+    "dev:web": "npm run dev -w web",
+    "build": "npm run build -w web",
+    "test": "node --test \"shared/**/*.test.ts\" \"server/**/*.test.ts\"",
+    "typecheck": "tsc -p tsconfig.json && npm run typecheck -w web"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  }
+}

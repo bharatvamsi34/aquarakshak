@@ -1,0 +1,26 @@
+// Configuration comes only from environment variables. Nothing secret is ever sent to the browser:
+// the client learns only whether a key is set.
+
+import { resolve } from "node:path";
+
+export interface ServerConfig {
+  port: number;
+  dbPath: string;
+  webDist: string;
+  sarvamApiKey: string | null;
+  speechProvider: "browser" | "sarvam";
+}
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+  const key = env.SARVAM_API_KEY?.trim() || null;
+  const wanted = (env.SPEECH_PROVIDER ?? "").trim().toLowerCase();
+  // Sarvam is used only when its key is present; otherwise the browser provider is the safe default.
+  const speechProvider = wanted === "browser" ? "browser" : key ? "sarvam" : "browser";
+  return {
+    port: Number(env.PORT) || 8080,
+    dbPath: env.DB_PATH || resolve(env.DATA_DIR || "data", "aquarakshak.sqlite"),
+    webDist: env.WEB_DIST || resolve("web", "dist"),
+    sarvamApiKey: key,
+    speechProvider,
+  };
+}
