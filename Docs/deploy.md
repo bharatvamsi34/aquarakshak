@@ -1,21 +1,36 @@
 # Live link (optional bonus)
 
-The app is one Docker image with a SQLite file on a volume, so any host that runs a Dockerfile works.
-**The live link must be HTTPS**: browsers allow the microphone only on HTTPS (or localhost).
+The app is one Docker image, described for Render in [`render.yaml`](../render.yaml).
+**The live link must be HTTPS** (Render gives you one): browsers allow the microphone only on HTTPS or localhost.
 
-## Render (example)
+## One click on Render
 
-1. Push the repo to GitHub (public).
-2. Render → New → Web Service → connect the repo. Runtime: **Docker** (it finds the `Dockerfile`).
-3. Instance port: `8080`. Health check path: `/health`.
-4. Add a **persistent disk** mounted at `/data` (otherwise the diary resets on every deploy; that is acceptable for a demo).
-5. Environment: nothing is required. To demo Sarvam, add `SARVAM_API_KEY` as a **secret** environment variable
-   in the host's dashboard, never in the repo.
-6. Open the `https://…onrender.com` URL in Chrome on an Android phone and allow the microphone.
+> `render.yaml` must be on the branch Render deploys (by default `main`). If it is still only on `overnight`,
+> merge `overnight` into `main` first, or pick the `overnight` branch on Render's page.
 
-Railway and Fly.io work the same way: build from the Dockerfile, expose 8080, mount a volume at `/data`.
+1. Press this button (opens Render):
 
-## Before sharing the link
+   [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/bharatvamsi34/aquarakshak)
 
-- Tap **Reset demo** so judges start from the sample data.
-- If the clips have been recorded or generated, check a Windows laptop speaks Telugu (Conversation shows “Voice: recorded Telugu”).
+2. **Sign in** to Render (use “Sign in with GitHub”). Allow Render to read the `aquarakshak` repository if asked.
+3. Render shows the Blueprint with one web service, **aquarakshak** (Docker, free plan). Press **Apply** / **Deploy Blueprint**.
+   Nothing needs to be filled in.
+4. Wait for the first build (about 5 minutes). When the service shows **Live**, open its `https://aquarakshak-….onrender.com` URL.
+5. On an Android phone, open that URL in **Chrome** and allow the microphone.
+
+That's it. No keys are needed.
+
+## Good to know
+
+- **Free plan sleeps** after about 15 minutes without visits; the next visit takes up to a minute to wake it.
+  Open the link a minute before judging or before recording the demo video.
+- **Free plan has no disk**: when the service restarts, the diary goes back to the sample data. That is fine for a demo.
+  For a lasting diary, use a paid plan and uncomment the `disk:` block in `render.yaml` (mounted at `/data`).
+- **Optional Sarvam voice**: in the Render dashboard → the service → **Environment** → add `SARVAM_API_KEY`
+  as a secret. Never put the key in the repo.
+- Before sharing the link, tap **Reset demo** so judges start from the sample data.
+
+## Other hosts
+
+Railway and Fly.io work the same way: build from the `Dockerfile`, expose the port the platform gives in `PORT`
+(the server reads it), and optionally mount a volume at `/data`.

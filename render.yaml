@@ -1,0 +1,16 @@
+# Render Blueprint: one-click deploy of the Docker image. https://render.com/docs/blueprint-spec
+# No environment variables are required. Render sets PORT; the server reads it.
+services:
+  - type: web
+    name: aquarakshak
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    # The free plan has no persistent disk: the diary resets to the sample data when the service
+    # restarts or redeploys. For a lasting diary, switch to a paid plan and uncomment:
+    # disk:
+    #   name: aquarakshak-data
+    #   mountPath: /data
+    #   sizeGB: 1
