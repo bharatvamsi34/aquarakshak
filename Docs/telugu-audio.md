@@ -9,7 +9,7 @@ would see Telugu text but hear nothing. A Sarvam key would fix that, but judges 
 
 Ship a small set of **pre-recorded Telugu clips** in the repo, and build every spoken line from them.
 
-- **107 clips** in total, listed by the app itself (`GET /api/clips`, or the recorder page):
+- **121 clips** in total, listed by the app itself (`GET /api/clips`, or the recorder page):
   - every fixed question, warning and next step (e.g. ఎప్పటి నుంచి?, the low-oxygen warning, ఈ వివరాలు చెరువు డైరీలో సేవ్ చేయనా?)
   - **numbers**: సున్నా to పంతొమ్మిది, the tens ఇరవై to తొంభై, and పాయింట్, so any reading is spoken digit by digit
     (2.8 → రెండు · పాయింట్ · ఎనిమిది) and any feed amount naturally (24 → ఇరవై · నాలుగు)

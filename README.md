@@ -38,27 +38,38 @@ For a hosted HTTPS link, see [Docs/deploy.md](Docs/deploy.md).
 
 Use **Chrome** (desktop or Android) for voice. On the first tap, allow the microphone.
 
-<details><summary>Without Docker (Node 24.21+)</summary>
+**If something gets in the way**
+
+- *Docker says it can't connect*: start Docker Desktop first, then run the command again.
+- *Port 8080 is busy*: change the left side of `"8080:8080"` in `docker-compose.yml` (e.g. `"8090:8080"`) and open that port.
+- *The mic is blocked on a phone opened via your laptop's IP address*: browsers allow the microphone only on
+  `localhost` or HTTPS. Use the laptop's Chrome, a hosted HTTPS link ([Docs/deploy.md](Docs/deploy.md)), or demo mode.
+- *No sound on Windows*: Windows has no Telugu voice. The screen shows every line in Telugu with English below it.
+
+<details><summary>Without Docker (Node 24.21 or newer; see <code>.nvmrc</code>)</summary>
 
 ```bash
 npm ci
 npm run build
-npm start            # http://localhost:8080
-npm test             # 59 tests: number parsing, the DO rule, the full flow, the API
+npm start            # http://localhost:8080   (PORT=8090 npm start to use another port)
+npm test             # all automated tests: numbers, the DO rule, M0 replays, safety sweep, API
 ```
+
+Older Node versions cannot run the TypeScript server directly: use Docker instead.
 </details>
 
 ### A two-minute demo path
 
+**Don't speak Telugu?** On the conversation screen tap **Demo mode** and tap the sample phrases in the order below.
+They drive exactly the same conversation and are always marked “tapped”, never “heard”. (Demo mode also turns on
+by itself when the microphone is blocked or there is no speech recognition.)
+
 1. Tap the big mic and say: **రెండో చెరువులో రొయ్యలు మేత తినడం లేదు, నీళ్ల రంగు మారింది** (“Prawns in Pond 2 are off-feed; water colour changed.”)
-2. Answer: అవును → రెండు రోజుల నుంచి → నిన్న 24 కేజీలు → అవును → లేదు → **ఆక్సిజన్ 2.8** → mg per litre → అవును → లేదు
+2. Answer: అవును (yes) → రెండు రోజుల నుంచి (since two days) → నిన్న 24 కేజీలు (24 kg yesterday) → అవును → కాదు (no, not tested)
+   → **ఆక్సిజన్ 2.8** (oxygen 2.8) → mg/L → అవును → కాదు (no more readings)
 3. See the **urgent low-oxygen warning** with the MPEDA source, then say అవును to save.
 4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** and the follow-up card.
-5. Try **📞 After the technician call** and the **✓ Checklist**.
-
-No microphone, or a browser without speech recognition? The app switches to a clearly labelled
-**demo mode**: large sample phrases you tap. They drive the same conversation and are always marked
-“tapped”, never “heard”.
+5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
 
 ## What works without keys, and what needs one
 
@@ -95,7 +106,7 @@ All optional. See [.env.example](.env.example).
 - **Speech provider interface** (`web/src/speech/`): `browser` (Web Speech API) or `sarvam` (our server proxies
   `/api/speech/stt` and `/api/speech/tts`).
 - **Every spoken line** (`shared/speech/lines.ts`) is Telugu with an English gloss on screen, and is built from
-  107 short clips (questions, digits, units, pond names). Pre-recorded clips let a laptop with no Telugu voice
+  121 short clips (questions, digits, units, pond names). Pre-recorded clips let a laptop with no Telugu voice
   speak without a key. See [Docs/telugu-audio.md](Docs/telugu-audio.md).
 - The server re-validates everything it saves (possible ranges, units, pond) and recomputes the guidance itself.
 
@@ -136,7 +147,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 ## Known limitations
 
 - Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
-- Windows has no Telugu voice. Until the 107 clips are recorded (`npm run record`) or generated
+- Windows has no Telugu voice. Until the 121 clips are recorded (`npm run record`) or generated
   (`npm run clips:sarvam`), a Windows laptop shows Telugu text but stays silent. Android Chrome speaks Telugu.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
