@@ -9,9 +9,12 @@ export interface ServerConfig {
   webDist: string;
   sarvamApiKey: string | null;
   speechProvider: "browser" | "sarvam";
+  /** Local clip recording (npm run record). Off in Docker. */
+  recorder: boolean;
+  clipsDir: string;
 }
 
-export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
+export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] = []): ServerConfig {
   const key = env.SARVAM_API_KEY?.trim() || null;
   const wanted = (env.SPEECH_PROVIDER ?? "").trim().toLowerCase();
   // Sarvam is used only when its key is present; otherwise the browser provider is the safe default.
@@ -22,5 +25,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     webDist: env.WEB_DIST || resolve("web", "dist"),
     sarvamApiKey: key,
     speechProvider,
+    recorder: argv.includes("--recorder"),
+    clipsDir: env.CLIPS_DIR || resolve("web", "public", "audio", "te"),
   };
 }

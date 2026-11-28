@@ -10,6 +10,8 @@ import * as repo from "./repo.ts";
 import { HttpError } from "./errors.ts";
 import { saveFollowup, saveSession } from "./records.ts";
 import { followupFrom, sessionFrom } from "./validate.ts";
+import { clipExt, isClipId, saveClip } from "./clips.ts";
+import { CLIPS } from "../../shared/speech/lines.ts";
 import type { AppConfig } from "../../shared/types.ts";
 
 export interface AppDeps {
@@ -92,6 +94,23 @@ export function createApp({ db, config, realNow = Date.now }: AppDeps) {
     setMeta(db, "day_offset", String(clock.offsetDays));
     res.json({ ok: true, today: clock.today(), dayOffset: clock.offsetDays });
   });
+
+  // ---- Pre-recorded Telugu clips ----
+  app.get("/api/clips", (_req, res) => {
+    res.json({ recorder: config.recorder, clips: [...CLIPS.entries()].map(([id, te]) => ({ id, te })) });
+  });
+  if (config.recorder) {
+    const targets = [config.clipsDir, join(config.webDist, "audio", "te")].filter((d, i, a) => a.indexOf(d) === i);
+    app.put("/api/dev/clips/:id", express.raw({ type: "audio/*", limit: "2mb" }), (req, res) => {
+      const id = String(req.params.id);
+      if (!isClipId(id)) throw new HttpError(404, "unknown clip");
+      const ext = clipExt(req.headers["content-type"]);
+      if (!ext) throw new HttpError(415, "send audio/webm, audio/ogg, audio/mpeg or audio/wav");
+      if (!Buffer.isBuffer(req.body) || req.body.length < 200) throw new HttpError(400, "recording is empty");
+      saveClip(existsSync(config.webDist) ? targets : [config.clipsDir], id, ext, req.body);
+      res.json({ ok: true, id });
+    });
+  }
 
   app.use("/api", (_req, res) => {
     res.status(404).json({ error: "not found" });

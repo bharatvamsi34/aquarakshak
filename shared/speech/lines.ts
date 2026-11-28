@@ -99,6 +99,11 @@ const POND_TE: Record<number, string> = { 1: "ఒకటో చెరువు", 
 export interface PondName { number: number; nameTe: string; nameEn: string }
 export const pondPart = (p: PondName): Part => (POND_TE[p.number] ? clip(`pond_${p.number}`, POND_TE[p.number]) : { te: p.nameTe });
 
+// Register every name clip up front so the recorder lists the complete set.
+Object.entries(POND_TE).forEach(([n, te]) => clip(`pond_${n}`, te));
+(Object.keys(PARAM_TE) as Param[]).forEach((p) => paramPart(p));
+(Object.keys(UNIT_TE) as Unit[]).forEach((u) => unitParts(u));
+
 // ---------- Dates and times ----------
 
 const TZ = "Asia/Kolkata";

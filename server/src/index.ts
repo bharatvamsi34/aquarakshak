@@ -2,7 +2,7 @@ import { loadConfig } from "./config.ts";
 import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
 
-const config = loadConfig();
+const config = loadConfig(process.env, process.argv.slice(2));
 const db = openDb(config.dbPath);
 const { app } = createApp({ db, config });
 
@@ -10,6 +10,7 @@ const server = app.listen(config.port, "0.0.0.0", () => {
   console.log(`AquaRakshak listening on http://localhost:${config.port}`);
   console.log(`Speech provider: ${config.speechProvider}${config.sarvamApiKey ? "" : " (Sarvam key not set)"}`);
   console.log(`Database: ${config.dbPath}`);
+  if (config.recorder) console.log(`Clip recorder ON: open http://localhost:${config.port}/#/record (saves to ${config.clipsDir})`);
 });
 
 const shutdown = () => {

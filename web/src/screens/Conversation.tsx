@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from "react";
+import type { Step } from "../../../shared/engine/conversation.ts";
+import type { Concern, PondOverview } from "../../../shared/types.ts";
+import type { Ctx } from "../../../shared/engine/conversation.ts";
+import { DEMO_PHRASES } from "../conversation/demoPhrases.ts";
+import { useConversation, type Source, type Turn } from "../conversation/useConversation.ts";
+import { GuidancePanel } from "../components/GuidancePanel.tsx";
+import type { ListenFailure, Recognizer, Speaker, VoiceMode } from "../speech/types.ts";
+
+const STAGES = [
+  { te: "చెప్పండి", en: "Report" },
+  { te: "రికార్డు", en: "Recall" },
+  { te: "ప్రశ్నలు", en: "Investigate" },
+  { te: "కొలత", en: "Measure" },
+  { te: "సూచన", en: "Guide" },
+  { te: "సేవ్", en: "Save" },
+  { te: "ఫాలో-అప్", en: "Follow up" },
+];
+
+function stageOf(step: Step, saved: boolean): number {
+  if (saved) return 6;
+  switch (step) {
+    case "report": case "confirm_pond": case "ask_pond": return 0;
+    case "ask_since": return 1;
+    case "ask_feed": case "confirm_feed": case "ask_tested": case "fu_feeding": case "fu_measured": return 2;
+    case "ask_reading": case "ask_param": case "ask_unit": case "confirm_reading": case "ask_more": return 3;
+    case "ask_save": return 4;
+    case "saving": case "save_retry": case "done": return 5;
+  }
+}
+
+const FAILURE_TEXT: Record<ListenFailure, { te: string; en: string }> = {
+  not_allowed: { te: "మైక్‌కు అనుమతి లేదు.", en: "Microphone permission is blocked. Allow it in the browser's site settings, or use demo mode below." },
+  offline: { te: "ఇంటర్నెట్ లేదు. మీ డేటా సురక్షితంగా ఉంది.", en: "No internet: browser speech recognition needs a connection. Your saved data is safe. Demo mode is on." },
+  network: { te: "మాటల సేవ అందుబాటులో లేదు. మీ డేటా సురక్షితంగా ఉంది.", en: "The speech service could not be reached. Your saved data is safe. Demo mode is on." },
+  unavailable: { te: "ఈ బ్రౌజర్‌లో మాటలు గుర్తించే సౌకర్యం లేదు.", en: "This browser has no speech recognition. Demo mode is on: use Chrome for voice." },
+  error: { te: "మైక్ ప్రారంభం కాలేదు.", en: "The microphone could not start. Demo mode is on." },
+  no_speech: { te: "వినబడలేదు.", en: "Nothing heard." },
+  aborted: { te: "ఆపేశారు.", en: "Stopped." },
+  busy: { te: "మైక్ సిద్ధమవుతోంది.", en: "Microphone is getting ready." },
+};
+
+const SOURCE_LABEL: Record<Source, { te: string; en: string }> = {
+  mic: { te: "🎤 విన్నది", en: "heard by microphone" },
+  demo: { te: "👆 నమూనా వాక్యం", en: "tapped sample phrase (demo mode), not spoken" },
+  typed: { te: "⌨ టైప్ చేసింది", en: "typed" },
+  edited: { te: "✎ సరిచేసింది", en: "corrected by hand" },
+  button: { te: "👆 బటన్", en: "tapped button" },
+};
+
+const VOICE_LABEL: Record<VoiceMode, string> = {
+  clips: "Voice: recorded Telugu",
+  device: "Voice: this device's Telugu voice",
+  "partial-clips": "Voice: recorded Telugu for numbers and key words; read the screen for the rest",
+  server: "Voice: Sarvam",
+  none: "No Telugu voice on this device: please read the screen",
+};
+
+export interface ConversationProps {
+  ponds: PondOverview[];
+  ctx: () => Ctx;
+  recognizer: Recognizer;
+  speaker: Speaker;
+  mode: "emergency" | "followup";
+  pondId: string | null;
+  concern?: Concern;
+  listenFirst: boolean;
+  onSaved: () => void;
+  onHome: () => void;
+  onSummary: (pondId: string, diaryId: number | null) => void;
+}
+
+export function Conversation(p: ConversationProps) {
+  const c = useConversation(p);
+  const endRef = useRef<HTMLDivElement>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [typing, setTyping] = useState("");
+  const [showType, setShowType] = useState(false);
+
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [c.turns.length, c.reply?.buttons.length]);
+
+  const s = c.reply?.session;
+  const pond = p.ponds.find((x) => x.id === (s?.pondId ?? s?.candidatePondId));
+  const stage = s ? stageOf(s.step, s.outcome === "saved") : 0;
+  const lastFarmerId = [...c.turns].reverse().find((t) => t.who === "farmer")?.id;
+  const phrases = s && c.demo ? DEMO_PHRASES[s.step] ?? [] : [];
+  const done = s?.step === "done";
+
+  return (
+    <main className="screen convo">
+      <div className="convo-head">
+        <div className="convo-pond">
+          {pond ? (
+            <>
+              <span lang="te">{pond.nameTe}</span> <span className="en">{pond.nameEn} · crop day {pond.cropDay}</span>
+            </>
+          ) : (
+            <span className="en">Pond not chosen yet</span>
+          )}
+        </div>
+        <ol className="stages" aria-label="Steps">
+          {(p.mode === "followup" ? [STAGES[6]] : STAGES).map((st, i) => (
+            <li key={st.en} className={p.mode === "followup" ? "now" : i < stage ? "past" : i === stage ? "now" : ""}>
+              <span lang="te">{st.te}</span>
+              <span className="en">{st.en}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="voice-note en">{VOICE_LABEL[p.speaker.mode()]}</div>
+      </div>
+
+      {c.failure && (
+        <div className="error-banner" role="alert">
+          <span lang="te">{FAILURE_TEXT[c.failure].te}</span>
+          <span className="en">{FAILURE_TEXT[c.failure].en}</span>
+        </div>
+      )}
+
+      <div className="transcript" aria-live="polite">
+        {c.turns.map((t) => (
+          <TurnView
+            key={t.id}
+            turn={t}
+            editable={t.id === lastFarmerId && !done && c.status !== "saving"}
+            editing={editing}
+            onEdit={(text) => setEditing(text)}
+            onCancelEdit={() => setEditing(null)}
+            onSubmitEdit={(text) => {
+              setEditing(null);
+              c.editLast(text);
+            }}
+          />
+        ))}
+        {c.interim && <div className="bubble farmer interim">{c.interim}…</div>}
+        {s?.guidance && (s.step === "ask_save" || s.step === "saving" || s.step === "save_retry" || done) && (
+          <GuidancePanel g={s.guidance} showReported={p.mode === "emergency"} />
+        )}
+        <div ref={endRef} />
+      </div>
+
+      <div className="dock">
+        {c.reply && c.reply.buttons.length > 0 && !done && (
+          <div className={`big-buttons n${c.reply.buttons.length}`}>
+            {c.reply.buttons.map((b) => (
+              <button key={b.value} type="button" className={`big-btn ${b.kind ?? ""}`} onClick={() => c.tap(b.value, `${b.te} (${b.en})`)} disabled={c.status === "saving"}>
+                <span lang="te">{b.te}</span>
+                <span className="en">{b.en}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        {c.demo && !done && (
+          <div className="demo-mode">
+            <div className="demo-label">
+              <b>DEMO MODE</b> <span lang="te">నమూనా వాక్యాన్ని నొక్కండి</span>
+              <span className="en">Tap a sample phrase. Tapped phrases are shown as tapped, not as spoken.</span>
+            </div>
+            <div className="demo-phrases">
+              {phrases.map((ph) => (
+                <button key={ph.te} type="button" className="demo-phrase" onClick={() => c.demoSay(ph.te)} disabled={c.status === "saving"}>
+                  <span lang="te">{ph.te}</span>
+                  <span className="en">{ph.en}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {!done ? (
+          <div className="mic-row">
+            <button type="button" className={`mic-mid ${c.status === "listening" ? "listening" : ""}`} onClick={c.micTap} disabled={c.status === "saving" || !p.recognizer.available()} aria-label={c.status === "listening" ? "Stop listening" : "Speak"}>
+              {c.status === "listening" ? "■" : "🎤"}
+            </button>
+            <div className="mic-status">
+              <span lang="te">
+                {c.status === "listening" ? "వింటున్నాను… మాట్లాడండి" : c.status === "speaking" ? "చెబుతున్నాను…" : c.status === "saving" ? "సేవ్ చేస్తున్నాను…" : "మైక్ నొక్కి మాట్లాడండి"}
+              </span>
+              <span className="en">
+                {c.status === "listening" ? "Listening… speak now (tap ■ when done)" : c.status === "speaking" ? "Speaking…" : c.status === "saving" ? "Saving…" : "Tap the mic and speak"}
+              </span>
+            </div>
+            {!c.demo && (
+              <button type="button" className="link-btn small" onClick={() => c.setDemo(true)}>
+                Demo mode
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="done-actions">
+            {s?.outcome === "saved" && pond && p.mode === "emergency" && (
+              <button type="button" className="primary-btn" onClick={() => p.onSummary(pond.id, s.savedId)}>
+                <span lang="te">టెక్నీషియన్ సారాంశం</span>
+                <span className="en">Technician summary</span>
+              </button>
+            )}
+            <button type="button" className="secondary-btn" onClick={p.onHome}>
+              <span lang="te">హోమ్</span>
+              <span className="en">Back to Home</span>
+            </button>
+          </div>
+        )}
+
+        {!done && (
+          <div className="type-row">
+            {showType ? (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  c.typed(typing);
+                  setTyping("");
+                }}
+              >
+                <input value={typing} onChange={(e) => setTyping(e.target.value)} placeholder="టైప్ చేయండి / type instead" aria-label="Type instead" />
+                <button type="submit">Send</button>
+              </form>
+            ) : (
+              <button type="button" className="link-btn small" onClick={() => setShowType(true)}>
+                ⌨ <span className="en">Type instead</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </main>
+  );
+}
+
+function TurnView(props: {
+  turn: Turn;
+  editable: boolean;
+  editing: string | null;
+  onEdit: (text: string) => void;
+  onCancelEdit: () => void;
+  onSubmitEdit: (text: string) => void;
+}) {
+  const t = props.turn;
+  if (t.who === "app") {
+    return (
+      <div className="bubble app">
+        {t.lines.map((l, i) => (
+          <p key={i} className={`line ${l.tone ?? ""}`}>
+            <span lang="te">{l.te}</span>
+            <span className="en">{l.en}</span>
+          </p>
+        ))}
+      </div>
+    );
+  }
+  const label = SOURCE_LABEL[t.source];
+  if (props.editable && props.editing !== null) {
+    return (
+      <form
+        className="bubble farmer editing"
+        onSubmit={(e) => {
+          e.preventDefault();
+          props.onSubmitEdit(props.editing ?? "");
+        }}
+      >
+        <input autoFocus value={props.editing} onChange={(e) => props.onEdit(e.target.value)} aria-label="Correct what was heard" />
+        <div className="row-mini">
+          <button type="submit">Use this</button>
+          <button type="button" onClick={props.onCancelEdit}>Cancel</button>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <div className={`bubble farmer src-${t.source}`}>
+      <span className="said" lang="te">{t.text}</span>
+      <span className="src">
+        {label.te} <span className="en">{label.en}</span>
+        {props.editable && (
+          <button type="button" className="edit-btn" onClick={() => props.onEdit(t.text)}>
+            ✎ <span className="en">Edit</span>
+          </button>
+        )}
+      </span>
+    </div>
+  );
+}

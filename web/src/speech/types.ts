@@ -1,0 +1,25 @@
+import type { Line } from "../../../shared/speech/lines.ts";
+
+export type ListenFailure = "no_speech" | "not_allowed" | "offline" | "network" | "unavailable" | "aborted" | "busy" | "error";
+
+export type ListenResult = { ok: true; text: string } | { ok: false; reason: ListenFailure; detail?: string };
+
+/** Speech-to-text. Implementations: browser Web Speech API (default), Sarvam via our server proxy (M6). */
+export interface Recognizer {
+  readonly kind: "browser" | "sarvam";
+  available(): boolean;
+  listen(onInterim?: (text: string) => void): Promise<ListenResult>;
+  /** Stop listening and use what was heard so far. */
+  stop(): void;
+  /** Stop listening and discard. */
+  abort(): void;
+}
+
+export type VoiceMode = "clips" | "device" | "partial-clips" | "server" | "none";
+
+/** Text-to-speech for our Lines. */
+export interface Speaker {
+  speak(lines: Line[]): Promise<void>;
+  stop(): void;
+  mode(): VoiceMode;
+}

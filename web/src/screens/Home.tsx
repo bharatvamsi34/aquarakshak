@@ -81,6 +81,7 @@ export function Home(p: HomeProps) {
             <span lang="te">డెమో రీసెట్</span> <span className="en">Reset demo</span>
           </button>
         </div>
+        <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips</a>
       </section>
     </main>
   );

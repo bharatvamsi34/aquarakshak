@@ -1,0 +1,165 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { start, step, type Ctx, type Effect, type Input, type Reply, type Session } from "../../../shared/engine/conversation.ts";
+import type { Line } from "../../../shared/speech/lines.ts";
+import type { Concern } from "../../../shared/types.ts";
+import { api } from "../api.ts";
+import type { ListenFailure, Recognizer, Speaker } from "../speech/types.ts";
+
+export type Source = "mic" | "demo" | "typed" | "edited" | "button";
+
+type NewTurn = { who: "app"; lines: Line[] } | { who: "farmer"; text: string; source: Source; before: Session };
+export type Turn = NewTurn & { id: number };
+
+export type Status = "idle" | "listening" | "speaking" | "saving";
+
+export interface ConversationOptions {
+  ctx: () => Ctx;
+  recognizer: Recognizer;
+  speaker: Speaker;
+  mode: "emergency" | "followup";
+  pondId: string | null;
+  concern?: Concern;
+  /** Opened by tapping the mic on Home: listen at once instead of speaking the first question. */
+  listenFirst: boolean;
+  onSaved: () => void;
+}
+
+const HARD_FAILURES: ListenFailure[] = ["not_allowed", "offline", "network", "unavailable", "error"];
+
+export function useConversation(o: ConversationOptions) {
+  const [reply, setReply] = useState<Reply | null>(null);
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [status, setStatus] = useState<Status>("idle");
+  const [interim, setInterim] = useState("");
+  const [failure, setFailure] = useState<ListenFailure | null>(null);
+  const [demo, setDemo] = useState(!o.recognizer.available());
+
+  const session = useRef<Session | null>(null);
+  const nextId = useRef(1);
+  const alive = useRef(true);
+  const demoRef = useRef(demo);
+  demoRef.current = demo;
+  const opts = useRef(o);
+  opts.current = o;
+
+  const push = (t: NewTurn) => setTurns((ts) => [...ts, { ...t, id: nextId.current++ }]);
+
+  const listen = useCallback(async () => {
+    if (!alive.current) return;
+    opts.current.speaker.stop();
+    setStatus("listening");
+    setInterim("");
+    const res = await opts.current.recognizer.listen(setInterim);
+    if (!alive.current) return;
+    setInterim("");
+    setStatus("idle");
+    if (res.ok) {
+      setFailure(null);
+      await apply({ type: "heard", text: res.text }, { text: res.text, source: "mic" });
+      return;
+    }
+    if (res.reason === "busy" || res.reason === "aborted") return;
+    if (HARD_FAILURES.includes(res.reason)) {
+      // Service failure: say so clearly, keep everything, offer the labelled demo mode.
+      setFailure(res.reason);
+      setDemo(true);
+      return;
+    }
+    await apply({ type: "nothing_heard" }, null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const perform = useCallback(async (effect: Effect) => {
+    setStatus("saving");
+    try {
+      const res =
+        effect.type === "save_session"
+          ? await api.post<{ id: number }>(`/api/ponds/${effect.payload.pondId}/sessions`, effect.payload)
+          : await api.post<{ id: number }>(`/api/concerns/${effect.payload.concernId}/followups`, effect.payload);
+      opts.current.onSaved();
+      return { type: "save_result", ok: true, id: res.id } as const;
+    } catch {
+      return { type: "save_result", ok: false } as const;
+    } finally {
+      setStatus("idle");
+    }
+  }, []);
+
+  /** Feed one input to the state machine, show and speak the reply, then act on it. */
+  const apply = useCallback(
+    async (input: Input, farmer: { text: string; source: Source } | null, base?: Session): Promise<void> => {
+      const s = base ?? session.current;
+      if (!s) return;
+      if (farmer) push({ who: "farmer", text: farmer.text, source: farmer.source, before: s });
+      const r = step(s, input, opts.current.ctx());
+      session.current = r.session;
+      setReply(r);
+      if (r.say.length) push({ who: "app", lines: r.say });
+      if (r.effect) {
+        if (r.say.length) await speak(r.say);
+        const result = await perform(r.effect);
+        return apply(result, null);
+      }
+      await speak(r.say);
+      const auto = r.listen && !demoRef.current && r.session.failures < 2 && r.buttons.length === 0;
+      if (auto && alive.current) void listen();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+
+  const speak = async (lines: Line[]) => {
+    if (!lines.length || !alive.current) return;
+    setStatus("speaking");
+    await opts.current.speaker.speak(lines);
+    if (alive.current) setStatus((st) => (st === "speaking" ? "idle" : st));
+  };
+
+  // Start once
+  useEffect(() => {
+    alive.current = true;
+    const first = start(opts.current.ctx(), { mode: o.mode, pondId: o.pondId, concern: o.concern });
+    session.current = first.session;
+    setReply(first);
+    push({ who: "app", lines: first.say });
+    void (async () => {
+      if (o.listenFirst && !demoRef.current) return void listen();
+      await speak(first.say);
+      if (first.listen && !demoRef.current) void listen();
+    })();
+    return () => {
+      alive.current = false;
+      opts.current.recognizer.abort();
+      opts.current.speaker.stop();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const micTap = () => {
+    if (status === "listening") return opts.current.recognizer.stop();
+    if (status === "saving") return;
+    setDemo(false);
+    setFailure(null);
+    void listen();
+  };
+
+  const tap = (value: string, label: string) => {
+    if (status === "listening") opts.current.recognizer.abort();
+    void apply({ type: "tap", value }, { text: label, source: "button" });
+  };
+
+  const demoSay = (text: string) => void apply({ type: "heard", text }, { text, source: "demo" });
+  const typed = (text: string) => text.trim() && void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "typed" });
+
+  /** Correct the last thing the farmer said: rewind to just before it and apply the corrected text. */
+  const editLast = (text: string) => {
+    const lastFarmer = [...turns].reverse().find((t) => t.who === "farmer");
+    if (!lastFarmer || lastFarmer.who !== "farmer" || !text.trim()) return;
+    opts.current.recognizer.abort();
+    opts.current.speaker.stop();
+    setTurns((ts) => ts.slice(0, ts.findIndex((t) => t.id === lastFarmer.id)));
+    void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "edited" }, lastFarmer.before);
+  };
+
+  return { reply, turns, status, interim, failure, demo, setDemo, micTap, tap, demoSay, typed, editLast };
+}

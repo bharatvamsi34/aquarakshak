@@ -1,20 +1,50 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppConfig, Concern, PondOverview } from "../../shared/types.ts";
+import type { Ctx } from "../../shared/engine/conversation.ts";
 import { api } from "./api.ts";
 import { ProviderBadges } from "./components/Badges.tsx";
 import { SafetyNotice } from "./components/SafetyNotice.tsx";
 import { Home } from "./screens/Home.tsx";
+import { Conversation } from "./screens/Conversation.tsx";
+import { Recorder } from "./screens/Recorder.tsx";
+import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
+import { LocalSpeaker, loadManifest } from "./speech/speaker.ts";
+import type { Speaker } from "./speech/types.ts";
 
-type Screen = { name: "home" } | { name: "diary"; pondId: string };
+type Screen =
+  | { name: "home" }
+  | { name: "conversation"; key: number; mode: "emergency" | "followup"; pondId: string | null; concern?: Concern; listenFirst: boolean }
+  | { name: "diary"; pondId: string }
+  | { name: "summary"; pondId: string; diaryId: number | null }
+  | { name: "record" };
+
+const fromHash = (): Screen => (window.location.hash === "#/record" ? { name: "record" } : { name: "home" });
+
+const DAY_MS = 86_400_000;
 
 export function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [ponds, setPonds] = useState<PondOverview[]>([]);
   const [followups, setFollowups] = useState<Concern[]>([]);
   const [selectedPondId, setSelectedPondId] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>({ name: "home" });
+  const [screen, setScreen] = useState<Screen>(fromHash);
+  useEffect(() => {
+    const onHash = () => setScreen(fromHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const goHome = () => {
+    if (window.location.hash) history.replaceState(null, "", window.location.pathname);
+    setScreen({ name: "home" });
+  };
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [speaker, setSpeaker] = useState<Speaker | null>(null);
+
+  const recognizer = useMemo(() => new BrowserRecognizer(), []);
+  useEffect(() => {
+    void loadManifest().then((m) => setSpeaker(new LocalSpeaker(m)));
+  }, []);
 
   const refresh = useCallback(async () => {
     try {
@@ -32,6 +62,19 @@ export function App() {
     void refresh();
   }, [refresh]);
 
+  // The engine reads the latest ponds and demo clock through a ref, never a stale copy.
+  const live = useRef({ ponds, config });
+  live.current = { ponds, config };
+  const ctx = useCallback((): Ctx => {
+    const offset = live.current.config?.dayOffset ?? 0;
+    const now = new Date(Date.now() + offset * DAY_MS);
+    return {
+      ponds: live.current.ponds,
+      now: now.toISOString(),
+      today: live.current.config?.today ?? now.toISOString().slice(0, 10),
+    };
+  }, []);
+
   const demo = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     try {
@@ -42,10 +85,13 @@ export function App() {
     }
   };
 
+  const openConversation = (mode: "emergency" | "followup", opts: { pondId: string | null; concern?: Concern; listenFirst: boolean }) =>
+    setScreen({ name: "conversation", key: Date.now(), mode, ...opts });
+
   return (
     <div className="app">
       <header className="topbar">
-        <button type="button" className="brand" onClick={() => setScreen({ name: "home" })}>
+        <button type="button" className="brand" onClick={goHome}>
           <span className="brand-te" lang="te">ఆక్వా రక్షక్</span>
           <span className="brand-en">AquaRakshak</span>
         </button>
@@ -71,8 +117,8 @@ export function App() {
           followups={followups}
           selectedPondId={selectedPondId}
           onSelectPond={setSelectedPondId}
-          onMic={() => undefined}
-          onFollowUp={() => undefined}
+          onMic={() => openConversation("emergency", { pondId: selectedPondId, listenFirst: true })}
+          onFollowUp={(c) => openConversation("followup", { pondId: c.pondId, concern: c, listenFirst: false })}
           onOpenDiary={(pondId) => setScreen({ name: "diary", pondId })}
           onResetDemo={() => demo(api.resetDemo)}
           onNextDay={() => demo(api.nextDay)}
@@ -80,11 +126,30 @@ export function App() {
         />
       )}
 
-      {screen.name === "diary" && (
+      {screen.name === "conversation" && speaker && ponds.length > 0 && (
+        <Conversation
+          key={screen.key}
+          ponds={ponds}
+          ctx={ctx}
+          recognizer={recognizer}
+          speaker={speaker}
+          mode={screen.mode}
+          pondId={screen.pondId}
+          concern={screen.concern}
+          listenFirst={screen.listenFirst}
+          onSaved={() => void refresh()}
+          onHome={goHome}
+          onSummary={(pondId, diaryId) => setScreen({ name: "summary", pondId, diaryId })}
+        />
+      )}
+
+      {(screen.name === "diary" || screen.name === "summary") && (
         <main className="screen">
-          <button type="button" className="link-btn" onClick={() => setScreen({ name: "home" })}>← Home</button>
+          <button type="button" className="link-btn" onClick={goHome}>← Home</button>
         </main>
       )}
+
+      {screen.name === "record" && <Recorder onHome={goHome} />}
 
       <footer className="footer">
         <SafetyNotice />
