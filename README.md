@@ -34,7 +34,7 @@ Open **http://localhost:8080**. No `.env` and no keys are needed. Health check: 
 
 CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs exactly this on every push: a clean checkout with no `.env`,
 `docker compose up --build`, the main screen, and a saved reading surviving a container restart.
-For a hosted HTTPS link, see [docs/deploy.md](docs/deploy.md).
+For a hosted HTTPS link, see [Docs/deploy.md](Docs/deploy.md).
 
 Use **Chrome** (desktop or Android) for voice. On the first tap, allow the microphone.
 
@@ -96,7 +96,7 @@ All optional. See [.env.example](.env.example).
   `/api/speech/stt` and `/api/speech/tts`).
 - **Every spoken line** (`shared/speech/lines.ts`) is Telugu with an English gloss on screen, and is built from
   107 short clips (questions, digits, units, pond names). Pre-recorded clips let a laptop with no Telugu voice
-  speak without a key. See [docs/telugu-audio.md](docs/telugu-audio.md).
+  speak without a key. See [Docs/telugu-audio.md](Docs/telugu-audio.md).
 - The server re-validates everything it saves (possible ranges, units, pond) and recomputes the guidance itself.
 
 ```
