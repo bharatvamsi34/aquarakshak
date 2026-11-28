@@ -32,6 +32,10 @@ docker compose up --build
 
 Open **http://localhost:8080**. No `.env` and no keys are needed. Health check: http://localhost:8080/health
 
+CI ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs exactly this on every push: a clean checkout with no `.env`,
+`docker compose up --build`, the main screen, and a saved reading surviving a container restart.
+For a hosted HTTPS link, see [docs/deploy.md](docs/deploy.md).
+
 Use **Chrome** (desktop or Android) for voice. On the first tap, allow the microphone.
 
 <details><summary>Without Docker (Node 24.21+)</summary>

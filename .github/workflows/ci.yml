@@ -1,0 +1,45 @@
+# Checks what the judges will do: a clean clone, no .env, `docker compose up --build`, main screen visible.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24.21.0
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start with one command, no keys
+        run: docker compose up --build -d
+      - name: Wait for /health
+        run: |
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/health && exit 0; sleep 2; done
+          docker compose logs; exit 1
+      - name: Main screen and key-not-set config
+        run: |
+          curl -fs http://localhost:8080/ | grep -q "<title>AquaRakshak</title>"
+          curl -fs http://localhost:8080/api/config | grep -q '"sarvamKeySet":false'
+          curl -fs http://localhost:8080/api/ponds | grep -q "Pond 2 West"
+      - name: A saved reading survives a container restart
+        run: |
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          curl -fs -X POST http://localhost:8080/api/ponds/pond-2/sessions -H 'content-type: application/json' \
+            -d "{\"pondId\":\"pond-2\",\"report\":null,\"since\":null,\"feed\":null,\"tested\":true,\"readings\":[{\"param\":\"do\",\"value\":2.8,\"unit\":\"mg/L\",\"takenAt\":\"$NOW\"}]}"
+          docker compose restart
+          for i in $(seq 1 60); do curl -fs http://localhost:8080/health && break; sleep 2; done
+          curl -fs http://localhost:8080/api/ponds | grep -q '"value":2.8'
+      - if: always()
+        run: docker compose down -v
