@@ -27,7 +27,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { opacity: .55; cursor: default; }
 h1, h2, h3 { margin: 0; }
 
-.app { max-width: 560px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+.app-root { max-width: 560px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
 
 /* Telugu line with English gloss */
 .te-pair { display: flex; flex-direction: column; gap: 1px; }
@@ -126,7 +126,7 @@ h1, h2, h3 { margin: 0; }
 }
 
 @media (min-width: 600px) {
-  .app { box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
+  .app-root { box-shadow: 0 0 0 1px var(--line); background: var(--bg); }
 }
 
 /* ---------- Conversation ---------- */
@@ -135,10 +135,10 @@ h1, h2, h3 { margin: 0; }
 .convo-pond { font-weight: 700; display: flex; flex-wrap: wrap; gap: 6px; align-items: baseline; }
 .stages { list-style: none; margin: 0; padding: 0; display: flex; gap: 3px; overflow-x: auto; }
 .stages li {
-  flex: 1; min-width: 46px; text-align: center; font-size: .72rem; padding: 4px 2px; border-radius: 8px;
-  background: #e3edf0; color: var(--muted); display: flex; flex-direction: column; line-height: 1.15;
+  flex: 1 1 0; min-width: 0; text-align: center; font-size: .62rem; padding: 4px 1px; border-radius: 8px;
+  background: #e3edf0; color: var(--muted); display: flex; flex-direction: column; line-height: 1.2; overflow-wrap: anywhere;
 }
-.stages li .en { font-size: .6rem; }
+.stages li .en { font-size: .56rem; }
 .stages li.past { background: #cfe9e2; color: #0b5a4a; }
 .stages li.now { background: var(--brand); color: #fff; font-weight: 700; }
 .stages li.now .en { color: #d5eef3; }
@@ -188,10 +188,8 @@ h1, h2, h3 { margin: 0; }
 .source a { color: var(--brand-2); font-weight: 700; }
 
 /* Dock */
-.dock {
-  position: sticky; bottom: 0; background: linear-gradient(to top, var(--bg) 85%, rgba(238,245,246,0));
-  padding: 10px 0 8px; display: grid; gap: 8px;
-}
+/* The dock follows the transcript (it used to float over it and hid the latest question). */
+.dock { padding: 4px 0 8px; display: grid; gap: 8px; border-top: 1px dashed var(--line); }
 .big-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
 .big-buttons.n1 { grid-template-columns: 1fr; }
 .big-btn {
@@ -275,3 +273,7 @@ h1, h2, h3 { margin: 0; }
 .checklist li.done .tick { background: #8a6ad1; color: #fff; }
 .medicine-list li { background: #fff4e0; border: 1px solid #f0cf8a; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
 .medicine-list .flag { font-size: .78rem; color: #7a4b00; font-weight: 600; }
+
+.current-q { background: #fff; border: 2px solid var(--brand-2); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; }
+.current-q [lang=te] { font-weight: 700; font-size: 1.05rem; }
+.medicine-list li > .te-pair .en, .checklist .te-pair .en { font-size: .7rem; }

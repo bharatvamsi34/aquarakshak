@@ -202,12 +202,12 @@ const DONE_Q = clip("cl_done_q", "చేశారా?");
 
 /** Read back a technician step in the farmer's own words. */
 export function techReadback(text: string): Line {
-  return composed("ac_readback", `You said: “${text}”. Correct?`, [YOU_SAID_ME, { te: `“${text}”` }, CORRECT_Q], `మీరు చెప్పింది: “${text}”. సరేనా?`);
+  return composed("ac_readback", `You said (your exact words, above): “${text}”. Correct?`, [YOU_SAID_ME, { te: `“${text}”` }, CORRECT_Q], `మీరు చెప్పింది: “${text}”. సరేనా?`);
 }
 
 /** Ask whether one checklist task was done. */
 export function checklistAsk(text: string): Line {
-  return composed("cl_ask", `“${text}”: done?`, [{ te: `“${text}”` }, DONE_Q], `“${text}”: చేశారా?`);
+  return composed("cl_ask", `Done? (the task above, in the farmer's own words)`, [{ te: `“${text}”` }, DONE_Q], `“${text}”: చేశారా?`);
 }
 
 const ABOUT = clip("q_about", "గురించేనా?");

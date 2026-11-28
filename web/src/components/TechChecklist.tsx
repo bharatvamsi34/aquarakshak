@@ -35,7 +35,10 @@ export function TechChecklist({ pondId, refreshKey = 0 }: { pondId: string; refr
               >
                 {s.done ? "✓" : ""}
               </button>
-              <span lang="te">“{s.text}”</span>
+              <span className="te-pair">
+                <span className="te" lang="te">“{s.text}”</span>
+                <span className="en">technician's step, in the farmer's own words</span>
+              </span>
             </li>
           ))}
         </ul>
@@ -44,7 +47,10 @@ export function TechChecklist({ pondId, refreshKey = 0 }: { pondId: string; refr
         <ul className="medicine-list">
           {medicine.map((s) => (
             <li key={s.id}>
-              <span lang="te">“{s.text}”</span>
+              <span className="te-pair">
+                <span className="te" lang="te">“{s.text}”</span>
+                <span className="en">technician's step, in the farmer's own words</span>
+              </span>
               <span className="flag">
                 ⚠ <span lang="te">{MEDICINE_FLAG.te}</span> <span className="en">{MEDICINE_FLAG.en}. Stored in the farmer's exact words; not a checklist step.</span>
               </span>

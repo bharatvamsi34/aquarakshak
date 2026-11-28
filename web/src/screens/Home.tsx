@@ -1,7 +1,7 @@
 import type { AppConfig, Concern, PondOverview } from "../../../shared/types.ts";
 import { PondCard } from "../components/PondCard.tsx";
 import { Te } from "../components/Te.tsx";
-import { dateEn, dateTe } from "../format.ts";
+import { dateEn } from "../format.ts";
 import { TechChecklist } from "../components/TechChecklist.tsx";
 
 export interface HomeProps {
@@ -76,7 +76,7 @@ export function Home(p: HomeProps) {
                     <Te te={pond?.nameTe ?? c.pondId} en={`${pond?.nameEn ?? c.pondId} · opened ${dateEn(c.openedAt)}`} />
                     <Te te={c.summaryTe} en={c.summaryEn} className="followup-text" />
                     <span className="followup-cta">
-                      <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now · {dateTe(c.openedAt)}</span>
+                      <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
                     </span>
                   </button>
                 </li>
@@ -96,7 +96,7 @@ export function Home(p: HomeProps) {
             <span lang="te">డెమో రీసెట్</span> <span className="en">Reset demo</span>
           </button>
         </div>
-        <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips</a>
+        <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips (one-time setup, not part of the demo)</a>
       </section>
     </main>
   );

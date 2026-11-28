@@ -111,7 +111,7 @@ export function App() {
   }, [selectedPondId, screen.name]);
 
   return (
-    <div className="app">
+    <div className="app-root">
       <header className="topbar">
         <button type="button" className="brand" onClick={goHome}>
           <span className="brand-te" lang="te">ఆక్వా రక్షక్</span>

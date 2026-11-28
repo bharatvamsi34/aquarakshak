@@ -100,8 +100,14 @@ export function Conversation(p: ConversationProps) {
   const pond = p.ponds.find((x) => x.id === (s?.pondId ?? s?.candidatePondId));
   const stage = s ? stageOf(s.step, s.outcome === "saved") : 0;
   const lastFarmerId = [...c.turns].reverse().find((t) => t.who === "farmer")?.id;
-  const phrases = s && c.demo ? DEMO_PHRASES[s.step] ?? [] : [];
+  // When the step already shows answer buttons (units, parameters, yes/no after two misses), those are the taps:
+  // repeating them as demo phrases only confused the screen.
+  const hasButtons = (c.reply?.buttons.length ?? 0) > 0;
+  const phrases = s && c.demo && !hasButtons ? DEMO_PHRASES[s.step] ?? [] : [];
   const done = s?.step === "done";
+  // the question being asked now = the last line the app said
+  const lastApp = [...c.turns].reverse().find((t) => t.who === "app");
+  const currentQ = lastApp && lastApp.who === "app" ? lastApp.lines[lastApp.lines.length - 1] : null;
 
   return (
     <main className="screen convo">
@@ -153,10 +159,15 @@ export function Conversation(p: ConversationProps) {
           <GuidancePanel g={s.guidance} showReported={p.mode === "emergency"} />
         )}
         {done && pond && (p.mode === "aftercall" || p.mode === "checklist") && <TechChecklist pondId={pond.id} refreshKey={c.turns.length} />}
-        <div ref={endRef} />
       </div>
 
       <div className="dock">
+        {currentQ && !done && (
+          <div className="current-q" aria-live="polite">
+            <span lang="te">{currentQ.te}</span>
+            <span className="en">{currentQ.en}</span>
+          </div>
+        )}
         {c.reply && c.reply.buttons.length > 0 && !done && (
           <div className={`big-buttons n${c.reply.buttons.length}`}>
             {c.reply.buttons.map((b) => (
@@ -168,7 +179,7 @@ export function Conversation(p: ConversationProps) {
           </div>
         )}
 
-        {c.demo && !done && (
+        {c.demo && !done && phrases.length > 0 && (
           <div className="demo-mode">
             <div className="demo-label">
               <b>DEMO MODE</b> <span lang="te">నమూనా వాక్యాన్ని నొక్కండి</span>
@@ -240,6 +251,7 @@ export function Conversation(p: ConversationProps) {
           </div>
         )}
       </div>
+      <div ref={endRef} />
     </main>
   );
 }
