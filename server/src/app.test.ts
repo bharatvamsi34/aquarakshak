@@ -137,6 +137,24 @@ test("follow-up appends to the same pond and closes the concern when feeding imp
   assert.equal(again.status, 409);
 });
 
+test("technician steps: server classifies, medicine is never a checklist item", async () => {
+  const a = (await (await postRaw("/api/ponds/pond-2/tech-steps", { text: "ఈ సాయంత్రం మళ్ళీ నీళ్లు టెస్ట్ చేయండి" })).json()) as { id: number; kind: string };
+  const m = (await (await postRaw("/api/ponds/pond-2/tech-steps", { text: "ఎకరానికి 2 లీటర్లు మందు చల్లండి" })).json()) as { id: number; kind: string };
+  assert.equal(a.kind, "action");
+  assert.equal(m.kind, "medicine");
+  assert.equal((await postRaw(`/api/tech-steps/${m.id}/done`, { done: true })).status, 400);
+  const ticked = (await (await postRaw(`/api/tech-steps/${a.id}/done`, { done: true })).json()) as { done: boolean };
+  assert.equal(ticked.done, true);
+  assert.equal((await postRaw("/api/ponds/pond-2/tech-steps", { text: "" })).status, 400);
+  const d2 = await get<{ items: DiaryItem[] }>("/api/ponds/pond-2/diary");
+  assert.equal(d2.items.filter((i) => i.kind === "technician").length, 2);
+  const d1 = await get<{ items: DiaryItem[] }>("/api/ponds/pond-1/diary");
+  assert.equal(d1.items.filter((i) => i.kind === "technician").length, 0);
+  const s = await get<{ text: string }>("/api/ponds/pond-2/technician-summary");
+  assert.match(s.text, /not independently verified/);
+  assert.match(s.text, /“ఎకరానికి 2 లీటర్లు మందు చల్లండి” \[medicine\/dose: confirm again with technician\]/);
+});
+
 test("simulate next day advances crop day; reset restores it", async () => {
   await post("/api/demo/next-day");
   assert.equal((await get<PondOverview[]>("/api/ponds"))[0].cropDay, 36);

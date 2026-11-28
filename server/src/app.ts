@@ -8,7 +8,7 @@ import { seedSample } from "./seed.ts";
 import type { ServerConfig } from "./config.ts";
 import * as repo from "./repo.ts";
 import { HttpError } from "./errors.ts";
-import { saveFollowup, saveSession } from "./records.ts";
+import { saveFollowup, saveSession, saveTechStep, techSteps, tickTechStep } from "./records.ts";
 import { followupFrom, sessionFrom } from "./validate.ts";
 import { clipExt, isClipId, saveClip } from "./clips.ts";
 import { technicianSummary } from "./summary.ts";
@@ -88,6 +88,24 @@ export function createApp({ db, config, realNow = Date.now }: AppDeps) {
     if (!Number.isInteger(id)) throw new HttpError(400, "bad concern id");
     const payload = followupFrom(req.body, id, clock.nowMs());
     res.status(201).json(saveFollowup(db, clock, payload));
+  });
+
+  app.get("/api/ponds/:id/tech-steps", (req, res) => {
+    res.json(techSteps(db, pondOr404(req.params.id).id));
+  });
+
+  app.post("/api/ponds/:id/tech-steps", (req, res) => {
+    const pond = pondOr404(req.params.id);
+    const text = (req.body as { text?: unknown })?.text;
+    if (typeof text !== "string") throw new HttpError(400, "text is required");
+    res.status(201).json(saveTechStep(db, clock, pond.id, text));
+  });
+
+  app.post("/api/tech-steps/:id/done", (req, res) => {
+    const id = Number(req.params.id);
+    const done = (req.body as { done?: unknown })?.done;
+    if (!Number.isInteger(id) || typeof done !== "boolean") throw new HttpError(400, "id and done are required");
+    res.json(tickTechStep(db, clock, id, done));
   });
 
   app.post("/api/demo/reset", (_req, res) => {

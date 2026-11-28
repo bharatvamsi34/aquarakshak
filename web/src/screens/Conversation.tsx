@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from "react";
-import type { Step } from "../../../shared/engine/conversation.ts";
+import type { ChecklistItem, Mode, Step } from "../../../shared/engine/conversation.ts";
 import type { Concern, PondOverview } from "../../../shared/types.ts";
 import type { Ctx } from "../../../shared/engine/conversation.ts";
 import { DEMO_PHRASES } from "../conversation/demoPhrases.ts";
 import { useConversation, type Source, type Turn } from "../conversation/useConversation.ts";
 import { GuidancePanel } from "../components/GuidancePanel.tsx";
+import { TechChecklist } from "../components/TechChecklist.tsx";
 import type { ListenFailure, Recognizer, Speaker, VoiceMode } from "../speech/types.ts";
 
 const STAGES = [
@@ -26,8 +27,15 @@ function stageOf(step: Step, saved: boolean): number {
     case "ask_reading": case "ask_param": case "ask_unit": case "confirm_reading": case "ask_more": return 3;
     case "ask_save": return 4;
     case "saving": case "save_retry": case "done": return 5;
+    default: return 0;
   }
 }
+
+const MODE_STAGE: Record<Exclude<Mode, "emergency">, { te: string; en: string }> = {
+  followup: STAGES[6],
+  aftercall: { te: "టెక్నీషియన్ చెప్పింది", en: "After the technician call" },
+  checklist: { te: "చెక్‌లిస్ట్", en: "Checklist" },
+};
 
 const FAILURE_TEXT: Record<ListenFailure, { te: string; en: string }> = {
   not_allowed: { te: "మైక్‌కు అనుమతి లేదు.", en: "Microphone permission is blocked. Allow it in the browser's site settings, or use demo mode below." },
@@ -61,9 +69,10 @@ export interface ConversationProps {
   ctx: () => Ctx;
   recognizer: Recognizer;
   speaker: Speaker;
-  mode: "emergency" | "followup";
+  mode: Mode;
   pondId: string | null;
   concern?: Concern;
+  checklist?: ChecklistItem[];
   listenFirst: boolean;
   onSaved: () => void;
   onHome: () => void;
@@ -101,8 +110,8 @@ export function Conversation(p: ConversationProps) {
           )}
         </div>
         <ol className="stages" aria-label="Steps">
-          {(p.mode === "followup" ? [STAGES[6]] : STAGES).map((st, i) => (
-            <li key={st.en} className={p.mode === "followup" ? "now" : i < stage ? "past" : i === stage ? "now" : ""}>
+          {(p.mode === "emergency" ? STAGES : [MODE_STAGE[p.mode]]).map((st, i) => (
+            <li key={st.en} className={p.mode !== "emergency" ? "now" : i < stage ? "past" : i === stage ? "now" : ""}>
               <span lang="te">{st.te}</span>
               <span className="en">{st.en}</span>
             </li>
@@ -137,6 +146,7 @@ export function Conversation(p: ConversationProps) {
         {s?.guidance && (s.step === "ask_save" || s.step === "saving" || s.step === "save_retry" || done) && (
           <GuidancePanel g={s.guidance} showReported={p.mode === "emergency"} />
         )}
+        {done && pond && (p.mode === "aftercall" || p.mode === "checklist") && <TechChecklist pondId={pond.id} refreshKey={c.turns.length} />}
         <div ref={endRef} />
       </div>
 

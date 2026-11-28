@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { start, step, type Ctx, type Effect, type Input, type Reply, type Session } from "../../../shared/engine/conversation.ts";
+import { start, step, type ChecklistItem, type Ctx, type Effect, type Input, type Mode, type Reply, type Session } from "../../../shared/engine/conversation.ts";
 import type { Line } from "../../../shared/speech/lines.ts";
 import type { Concern } from "../../../shared/types.ts";
 import { api } from "../api.ts";
@@ -16,9 +16,10 @@ export interface ConversationOptions {
   ctx: () => Ctx;
   recognizer: Recognizer;
   speaker: Speaker;
-  mode: "emergency" | "followup";
+  mode: Mode;
   pondId: string | null;
   concern?: Concern;
+  checklist?: ChecklistItem[];
   /** Opened by tapping the mic on Home: listen at once instead of speaking the first question. */
   listenFirst: boolean;
   onSaved: () => void;
@@ -72,10 +73,21 @@ export function useConversation(o: ConversationOptions) {
   const perform = useCallback(async (effect: Effect) => {
     setStatus("saving");
     try {
-      const res =
-        effect.type === "save_session"
-          ? await api.post<{ id: number }>(`/api/ponds/${effect.payload.pondId}/sessions`, effect.payload)
-          : await api.post<{ id: number }>(`/api/concerns/${effect.payload.concernId}/followups`, effect.payload);
+      let res: { id: number };
+      switch (effect.type) {
+        case "save_session":
+          res = await api.post(`/api/ponds/${effect.payload.pondId}/sessions`, effect.payload);
+          break;
+        case "save_followup":
+          res = await api.post(`/api/concerns/${effect.payload.concernId}/followups`, effect.payload);
+          break;
+        case "save_tech_step":
+          res = await api.post(`/api/ponds/${effect.payload.pondId}/tech-steps`, { text: effect.payload.text });
+          break;
+        case "tick_step":
+          res = await api.tick(effect.payload.id, effect.payload.done);
+          break;
+      }
       opts.current.onSaved();
       return { type: "save_result", ok: true, id: res.id } as const;
     } catch {
@@ -118,7 +130,7 @@ export function useConversation(o: ConversationOptions) {
   // Start once
   useEffect(() => {
     alive.current = true;
-    const first = start(opts.current.ctx(), { mode: o.mode, pondId: o.pondId, concern: o.concern });
+    const first = start(opts.current.ctx(), { mode: o.mode, pondId: o.pondId, concern: o.concern, checklist: o.checklist });
     session.current = first.session;
     setReply(first);
     push({ who: "app", lines: first.say });

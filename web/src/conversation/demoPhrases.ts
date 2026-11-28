@@ -55,4 +55,13 @@ export const DEMO_PHRASES: Partial<Record<Step, DemoPhrase[]>> = {
   save_retry: YES_NO,
   fu_feeding: YES_NO,
   fu_measured: YES_NO,
+  ac_step: [
+    { te: "ఈ సాయంత్రం మళ్ళీ నీళ్లు టెస్ట్ చేయండి", en: "Test the water again this evening" },
+    { te: "రాత్రంతా ఏరేటర్లు నడపండి", en: "Run the aerators all night" },
+    { te: "ఎకరానికి 2 లీటర్లు మందు చల్లండి", en: "Spray 2 litres of medicine per acre (stored verbatim, flagged)" },
+    { te: "అంతే", en: "That's all" },
+  ],
+  ac_confirm: YES_NO,
+  ac_more: YES_NO,
+  cl_item: YES_NO,
 };

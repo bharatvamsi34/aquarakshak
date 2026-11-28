@@ -1,5 +1,15 @@
 import type { AppConfig, Concern, DiaryItem, Pond, PondOverview } from "../../shared/types.ts";
 
+export interface TechStep {
+  id: number;
+  pondId: string;
+  at: string;
+  text: string;
+  kind: "action" | "medicine";
+  done: boolean;
+  doneAt: string | null;
+}
+
 export interface TechnicianSummary {
   pondId: string;
   title: string;
@@ -30,6 +40,8 @@ export const api = {
   followups: () => call<Concern[]>("/api/followups"),
   summary: (pondId: string, diaryId: number | null) =>
     call<TechnicianSummary>(`/api/ponds/${pondId}/technician-summary${diaryId ? `?session=${diaryId}` : ""}`),
+  techSteps: (pondId: string) => call<TechStep[]>(`/api/ponds/${pondId}/tech-steps`),
+  tick: (id: number, done: boolean) => post<TechStep>(`/api/tech-steps/${id}/done`, { done }),
   resetDemo: () => post<{ ok: boolean }>("/api/demo/reset"),
   nextDay: () => post<{ ok: boolean; today: string }>("/api/demo/next-day"),
   post,

@@ -119,5 +119,14 @@ export function diaryFor(db: Db, pondId: string): DiaryItem[] {
       data: { id: Number(d.id), concernId: d.concern_id == null ? null : Number(d.concern_id), ...(JSON.parse(String(d.payload)) as Row) },
     });
   }
+  for (const t of db.prepare("SELECT * FROM tech_steps WHERE pond_id = ?").all(pondId) as Row[]) {
+    items.push({
+      at: String(t.at),
+      kind: "technician",
+      pondId,
+      isSample: false,
+      data: { id: Number(t.id), text: String(t.text), kind: String(t.kind), done: t.done === 1, doneAt: t.done_at == null ? null : String(t.done_at) },
+    });
+  }
   return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }

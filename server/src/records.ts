@@ -9,6 +9,7 @@ import { buildGuidance, type ConfirmedReading, type Guidance } from "../../share
 import type { FollowupPayload, SessionPayload } from "../../shared/engine/conversation.ts";
 import { SYMPTOMS } from "../../shared/nlu/lexicon.ts";
 import type { Line } from "../../shared/speech/lines.ts";
+import { classifyTechStep, type TechStepKind } from "../../shared/engine/aftercall.ts";
 
 const pair = (l: Line) => ({ te: l.te, en: l.en, tone: l.tone ?? null });
 
@@ -56,6 +57,49 @@ export function saveSession(db: Db, clock: Clock, p: SessionPayload) {
       .run(p.pondId, at, concernId, JSON.stringify(payload));
     return { id: Number(d.lastInsertRowid), concernId, doLow: guidance.doLow };
   });
+}
+
+export interface TechStep {
+  id: number;
+  pondId: string;
+  at: string;
+  text: string;
+  kind: TechStepKind;
+  done: boolean;
+  doneAt: string | null;
+}
+
+const toTechStep = (r: Record<string, unknown>): TechStep => ({
+  id: Number(r.id),
+  pondId: String(r.pond_id),
+  at: String(r.at),
+  text: String(r.text),
+  kind: r.kind as TechStepKind,
+  done: r.done === 1,
+  doneAt: r.done_at == null ? null : String(r.done_at),
+});
+
+/** A technician instruction, in the farmer's words. The server classifies it itself; the client's view is not trusted. */
+export function saveTechStep(db: Db, clock: Clock, pondId: string, text: string) {
+  if (!getPond(db, pondId, clock.today())) throw new HttpError(404, "pond not found");
+  const clean = text.trim();
+  if (!clean || clean.length > 500) throw new HttpError(400, "text must be 1 to 500 characters");
+  const kind = classifyTechStep(clean);
+  const open = db.prepare("SELECT id FROM concerns WHERE pond_id = ? AND status = 'open' ORDER BY opened_at DESC LIMIT 1").get(pondId) as { id: number } | undefined;
+  const r = db.prepare("INSERT INTO tech_steps (pond_id, concern_id, at, text, kind) VALUES (?, ?, ?, ?, ?)").run(pondId, open?.id ?? null, clock.nowIso(), clean, kind);
+  return { id: Number(r.lastInsertRowid), kind };
+}
+
+export function techSteps(db: Db, pondId: string): TechStep[] {
+  return (db.prepare("SELECT * FROM tech_steps WHERE pond_id = ? ORDER BY at, id").all(pondId) as Record<string, unknown>[]).map(toTechStep);
+}
+
+export function tickTechStep(db: Db, clock: Clock, id: number, done: boolean) {
+  const r = db.prepare("SELECT * FROM tech_steps WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+  if (!r) throw new HttpError(404, "step not found");
+  if (r.kind === "medicine") throw new HttpError(400, "medicine and dose steps are not checklist items; confirm them with your technician");
+  db.prepare("UPDATE tech_steps SET done = ?, done_at = ? WHERE id = ?").run(done ? 1 : 0, done ? clock.nowIso() : null, id);
+  return toTechStep(db.prepare("SELECT * FROM tech_steps WHERE id = ?").get(id) as Record<string, unknown>);
 }
 
 export function saveFollowup(db: Db, clock: Clock, p: FollowupPayload) {

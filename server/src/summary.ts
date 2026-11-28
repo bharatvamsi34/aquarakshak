@@ -9,6 +9,7 @@ import { SYMPTOMS } from "../../shared/nlu/lexicon.ts";
 import type { ConfirmedReading } from "../../shared/engine/guidance.ts";
 import { PARAM_EN } from "../../shared/speech/lines.ts";
 import { assess } from "../../shared/engine/guidance.ts";
+import { techSteps } from "./records.ts";
 
 const isLowDo = (r: ConfirmedReading) => assess(r).status === "low";
 
@@ -87,6 +88,14 @@ export function technicianSummary(db: Db, clock: Clock, pondId: string, diaryId:
   const closed = db.prepare("SELECT * FROM concerns WHERE pond_id = ? AND status = 'closed' ORDER BY opened_at DESC LIMIT 2").all(pondId).map((r) => toConcern(r as Record<string, unknown>));
   history.push(...closed.map((c) => `Earlier concern ${when(c.openedAt)} (closed): ${c.summaryEn}`));
   sections.push({ heading: "Recent history", lines: history.length ? history : ["No records."] });
+
+  const steps = techSteps(db, pondId);
+  if (steps.length) {
+    sections.push({
+      heading: "Technician said (as repeated by the farmer, not independently verified)",
+      lines: steps.map((t) => `${when(t.at)}: “${t.text}”${t.kind === "medicine" ? " [medicine/dose: confirm again with technician]" : t.done ? " [done]" : " [to do]"}`),
+    });
+  }
 
   const open = openConcerns(db).filter((c) => c.pondId === pondId);
   sections.push({ heading: "Open concerns", lines: open.length ? open.map((c) => `${when(c.openedAt)}: ${c.summaryEn}`) : ["None."] });

@@ -184,7 +184,31 @@ export const L = {
   fuOpen: fixed("fu_open", "సేవ్ అయింది. సమస్య ఇంకా తెరిచే ఉంది. రేపు మళ్ళీ అడుగుతాను.", "Saved. The concern stays open; I will ask again tomorrow.", "ok"),
   fuImproved: fixed("fu_improved", "మేత మెరుగైంది.", "Feeding has improved."),
   fuNotImproved: fixed("fu_not_improved", "మేత ఇంకా మెరుగుపడలేదు.", "Feeding has not improved yet."),
+  acFirst: fixed("ac_first", "టెక్నీషియన్ చెప్పిన సూచనలు ఒక్కొక్కటిగా చెప్పండి. మొదటిది ఏమిటి?", "Tell me what the technician said, one step at a time. What was the first step?"),
+  acNext: fixed("ac_next", "తర్వాతి సూచన చెప్పండి.", "Tell me the next step."),
+  acMedicine: fixed("ac_medicine", "ఇది మందు, మోతాదు లేదా పరిమాణం గురించి. మీ మాటల్లోనే సేవ్ చేస్తాను. టెక్నీషియన్‌తో మళ్ళీ నిర్ధారించుకోండి. ఇది చెక్‌లిస్ట్‌లో రాదు.", "This is about a medicine, quantity or dose. I will save it in your exact words only. Confirm it again with your technician. It will not go on the checklist.", "info"),
+  acSaved: fixed("ac_saved", "సరే, సేవ్ చేశాను.", "Okay, saved.", "ok"),
+  acMore: fixed("ac_more", "టెక్నీషియన్ ఇంకా ఏమైనా చెప్పారా?", "Did the technician say anything else?"),
+  acDone: fixed("ac_done", "అన్నీ సేవ్ అయ్యాయి. పనుల చెక్‌లిస్ట్ కింద ఉంది.", "All saved. The task checklist is below.", "ok"),
+  acRepeat: fixed("ac_repeat", "సరే, ఆ సూచన మళ్ళీ చెప్పండి.", "Okay, please say that step again."),
+  clIntro: fixed("cl_intro", "చెక్‌లిస్ట్ చూద్దాం.", "Let's go through the checklist."),
+  clMarked: fixed("cl_marked", "పూర్తయినట్టు గుర్తించాను.", "Marked as done.", "ok"),
+  clKept: fixed("cl_kept", "సరే, చేయాల్సిన జాబితాలో ఉంచాను.", "Okay, kept on the to-do list."),
+  clEmpty: fixed("cl_empty", "చెక్‌లిస్ట్‌లో చేయాల్సిన పనులు ఏవీ లేవు.", "There are no open tasks on the checklist."),
+  clDone: fixed("cl_done", "చెక్‌లిస్ట్ అయిపోయింది.", "That's the whole checklist.", "ok"),
 } as const;
+
+const DONE_Q = clip("cl_done_q", "చేశారా?");
+
+/** Read back a technician step in the farmer's own words. */
+export function techReadback(text: string): Line {
+  return composed("ac_readback", `You said: “${text}”. Correct?`, [YOU_SAID_ME, { te: `“${text}”` }, CORRECT_Q], `మీరు చెప్పింది: “${text}”. సరేనా?`);
+}
+
+/** Ask whether one checklist task was done. */
+export function checklistAsk(text: string): Line {
+  return composed("cl_ask", `“${text}”: done?`, [{ te: `“${text}”` }, DONE_Q], `“${text}”: చేశారా?`);
+}
 
 const ABOUT = clip("q_about", "గురించేనా?");
 const WHICH_POND = clip("q_which_pond", "ఏ చెరువు?");
@@ -197,6 +221,7 @@ const LAST_FEED = clip("last_feed", "చివరి మేత");
 const LAST_DO = clip("last_do", "చివరి ఆక్సిజన్");
 const LAST_CONCERN = clip("last_concern", "చివరి సమస్య");
 const YOU_SAID = clip("you_said", "మీరు చెప్పారు:");
+const YOU_SAID_ME = clip("you_said_to_me", "మీరు చెప్పింది:");
 
 // ---------- Composed lines ----------
 

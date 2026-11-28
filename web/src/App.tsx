@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AppConfig, Concern, PondOverview } from "../../shared/types.ts";
-import type { Ctx } from "../../shared/engine/conversation.ts";
+import type { ChecklistItem, Ctx, Mode } from "../../shared/engine/conversation.ts";
 import { api } from "./api.ts";
 import { ProviderBadges } from "./components/Badges.tsx";
 import { SafetyNotice } from "./components/SafetyNotice.tsx";
@@ -15,7 +15,7 @@ import type { Speaker } from "./speech/types.ts";
 
 type Screen =
   | { name: "home" }
-  | { name: "conversation"; key: number; mode: "emergency" | "followup"; pondId: string | null; concern?: Concern; listenFirst: boolean }
+  | { name: "conversation"; key: number; mode: Mode; pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }
   | { name: "diary"; pondId: string }
   | { name: "summary"; pondId: string; diaryId: number | null; back?: "diary" | "home" }
   | { name: "record" };
@@ -87,8 +87,18 @@ export function App() {
     }
   };
 
-  const openConversation = (mode: "emergency" | "followup", opts: { pondId: string | null; concern?: Concern; listenFirst: boolean }) =>
+  const openConversation = (mode: Mode, opts: { pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }) =>
     setScreen({ name: "conversation", key: Date.now(), mode, ...opts });
+
+  // Open checklist tasks for the selected pond (ordinary actions only; medicine items are never tasks).
+  const [openTasks, setOpenTasks] = useState<ChecklistItem[]>([]);
+  useEffect(() => {
+    if (!selectedPondId || screen.name !== "home") return;
+    api.techSteps(selectedPondId).then(
+      (steps) => setOpenTasks(steps.filter((s) => s.kind === "action" && !s.done).map((s) => ({ id: s.id, text: s.text }))),
+      () => setOpenTasks([]),
+    );
+  }, [selectedPondId, screen.name]);
 
   return (
     <div className="app">
@@ -120,6 +130,9 @@ export function App() {
           selectedPondId={selectedPondId}
           onSelectPond={setSelectedPondId}
           onMic={() => openConversation("emergency", { pondId: selectedPondId, listenFirst: true })}
+          onAfterCall={() => openConversation("aftercall", { pondId: selectedPondId, listenFirst: false })}
+          onChecklist={() => openConversation("checklist", { pondId: selectedPondId, checklist: openTasks, listenFirst: false })}
+          openTasks={openTasks.length}
           onFollowUp={(c) => openConversation("followup", { pondId: c.pondId, concern: c, listenFirst: false })}
           onOpenDiary={(pondId) => setScreen({ name: "diary", pondId })}
           onResetDemo={() => demo(api.resetDemo)}
@@ -138,6 +151,7 @@ export function App() {
           mode={screen.mode}
           pondId={screen.pondId}
           concern={screen.concern}
+          checklist={screen.checklist}
           listenFirst={screen.listenFirst}
           onSaved={() => void refresh()}
           onHome={goHome}

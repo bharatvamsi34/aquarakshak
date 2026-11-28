@@ -86,8 +86,8 @@ test("full Pond 2 flow, steps 1 to 7, by voice", () => {
   // 6. save effect only after spoken yes
   assert.equal(rs[10].effect, null);
   assert.equal(last(rs).effect?.type, "save_session");
-  const payload = last(rs).effect!.payload;
-  assert.equal(payload.pondId, "pond-2");
+  const eff = last(rs).effect!;
+  assert.equal(eff.type === "save_session" && eff.payload.pondId, "pond-2");
   // 7. saved → confirmation aloud
   const done = step(last(rs).session, { type: "save_result", ok: true, id: 7 }, ctx);
   assert.equal(done.session.step, "done");
@@ -175,7 +175,7 @@ test("unconfirmed reading is never in the save payload", () => {
   const rs = run([...POND2_FLOW.slice(0, 8), heard("కాదు"), heard("తర్వాత"), heard("అవును")]);
   const eff = last(rs).effect;
   assert.equal(eff?.type, "save_session");
-  assert.equal(eff?.payload.readings.length, 0);
+  assert.equal(eff?.type === "save_session" && eff.payload.readings.length, 0);
 });
 
 test("a correction at confirmation replaces the value", () => {

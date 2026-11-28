@@ -5,13 +5,14 @@ import type { Concern, Param, PondOverview, Unit } from "../types.ts";
 import { isPossible, UNITS_FOR } from "../safety.ts";
 import { detectFeedKg, detectIntent, detectParam, detectPond, detectReadings, detectSinceDays, detectSymptoms, detectUnit, yesNo, type HeardReading } from "../nlu/understand.ts";
 import { normalize } from "../nlu/text.ts";
-import { L, PARAM_EN, confirmFeed, confirmPond, confirmReading, followupIntro, heardReading, line, paramTe, plain, recall, whichPond, type Line } from "../speech/lines.ts";
+import { L, PARAM_EN, checklistAsk, techReadback, confirmFeed, confirmPond, confirmReading, followupIntro, heardReading, line, paramTe, plain, recall, whichPond, type Line } from "../speech/lines.ts";
 import { buildGuidance, type ConfirmedReading, type Guidance } from "./guidance.ts";
+import { classifyTechStep, type TechStepKind } from "./aftercall.ts";
 
 export type Step =
   | "report" | "confirm_pond" | "ask_pond" | "ask_since" | "ask_feed" | "confirm_feed" | "ask_tested"
   | "ask_reading" | "ask_param" | "ask_unit" | "confirm_reading" | "ask_more" | "ask_save" | "saving" | "save_retry"
-  | "fu_feeding" | "fu_measured" | "done";
+  | "fu_feeding" | "fu_measured" | "ac_step" | "ac_confirm" | "ac_more" | "cl_item" | "done";
 
 export interface PendingReading {
   param: Param | null;
@@ -20,7 +21,7 @@ export interface PendingReading {
 }
 
 export interface Session {
-  mode: "emergency" | "followup";
+  mode: Mode;
   step: Step;
   pondId: string | null;
   candidatePondId: string | null;
@@ -38,6 +39,19 @@ export interface Session {
   guidance: Guidance | null;
   savedId: number | null;
   outcome: "saved" | "not_saved" | "cancelled" | null;
+  /** After the call: the step being confirmed, and how many were saved. */
+  tech: { text: string; kind: TechStepKind } | null;
+  techSaved: number;
+  /** Checklist mode: open tasks and the one being asked about. */
+  checklist: ChecklistItem[];
+  clIndex: number;
+}
+
+export type Mode = "emergency" | "followup" | "aftercall" | "checklist";
+
+export interface ChecklistItem {
+  id: number;
+  text: string;
 }
 
 export interface Ctx {
@@ -75,7 +89,11 @@ export interface FollowupPayload {
   readings: ConfirmedReading[];
 }
 
-export type Effect = { type: "save_session"; payload: SessionPayload } | { type: "save_followup"; payload: FollowupPayload };
+export type Effect =
+  | { type: "save_session"; payload: SessionPayload }
+  | { type: "save_followup"; payload: FollowupPayload }
+  | { type: "save_tech_step"; payload: { pondId: string; text: string } }
+  | { type: "tick_step"; payload: { id: number; done: boolean } };
 
 export interface Reply {
   session: Session;
@@ -102,15 +120,15 @@ const PARAM_BTNS: Button[] = [
   { value: "param:salinity", te: "సెలినిటీ", en: "Salinity" },
 ];
 
-const YES_NO_STEPS: Step[] = ["confirm_pond", "confirm_feed", "ask_tested", "confirm_reading", "ask_more", "ask_save", "save_retry", "fu_feeding", "fu_measured"];
+const YES_NO_STEPS: Step[] = ["confirm_pond", "confirm_feed", "ask_tested", "confirm_reading", "ask_more", "ask_save", "save_retry", "fu_feeding", "fu_measured", "ac_confirm", "ac_more", "cl_item"];
 /** Steps where only a clear yes (or a tap) is accepted: anything that saves or fixes a number. */
-const STRONG_YES_STEPS: Step[] = ["confirm_feed", "confirm_reading", "ask_save", "save_retry"];
+const STRONG_YES_STEPS: Step[] = ["confirm_feed", "confirm_reading", "ask_save", "save_retry", "ac_confirm", "cl_item"];
 
-export function newSession(mode: Session["mode"] = "emergency"): Session {
+export function newSession(mode: Mode = "emergency"): Session {
   return {
     mode, step: "report", pondId: null, candidatePondId: null, report: null, since: null, feed: null, pendingFeedKg: null,
     tested: null, pending: null, queue: [], readings: [], failures: 0, concernId: null, feedingImproved: null, guidance: null,
-    savedId: null, outcome: null,
+    savedId: null, outcome: null, tech: null, techSaved: 0, checklist: [], clIndex: 0,
   };
 }
 
@@ -123,7 +141,7 @@ function buttonsFor(s: Session, ctx: Ctx, force = false): Button[] {
   if (!offer) return [];
   if (YES_NO_STEPS.includes(s.step)) return [BTN_YES, BTN_NO];
   if (s.step === "ask_pond") return ctx.ponds.map((p) => ({ value: `pond:${p.id}`, te: p.nameTe, en: p.nameEn }));
-  if (s.step === "ask_reading" || s.step === "ask_since" || s.step === "ask_feed") return [BTN_SKIP];
+  if (s.step === "ask_reading" || s.step === "ask_since" || s.step === "ask_feed" || s.step === "ac_step") return [BTN_SKIP];
   return [];
 }
 
@@ -153,6 +171,10 @@ function prompt(s: Session, ctx: Ctx): Line[] {
     case "save_retry": return [line(L.saveFailed)];
     case "fu_feeding": return [line(L.qFuFeeding)];
     case "fu_measured": return [line(L.qFuMeasured)];
+    case "ac_step": return [line(s.techSaved ? L.acNext : L.acFirst)];
+    case "ac_confirm": return s.tech ? [techReadback(s.tech.text)] : [line(L.acFirst)];
+    case "ac_more": return [line(L.acMore)];
+    case "cl_item": return s.checklist[s.clIndex] ? [checklistAsk(s.checklist[s.clIndex].text)] : [];
     default: return [];
   }
 }
@@ -177,8 +199,18 @@ function retry(s: Session, ctx: Ctx, why: Line): Reply {
 
 // ---------- start ----------
 
-export function start(ctx: Ctx, opts: { mode?: Session["mode"]; pondId?: string | null; concern?: Concern } = {}): Reply {
+export function start(ctx: Ctx, opts: { mode?: Mode; pondId?: string | null; concern?: Concern; checklist?: ChecklistItem[] } = {}): Reply {
   const s = newSession(opts.mode ?? "emergency");
+  if (s.mode === "aftercall") {
+    const as: Session = opts.pondId && pondOf(ctx, opts.pondId) ? { ...s, pondId: opts.pondId, step: "ac_step" } : { ...s, step: "ask_pond" };
+    return reply(as, ctx, prompt(as, ctx));
+  }
+  if (s.mode === "checklist") {
+    const items = opts.checklist ?? [];
+    const cs: Session = { ...s, pondId: opts.pondId ?? null, checklist: items, step: items.length ? "cl_item" : "done" };
+    if (!items.length) return reply(cs, ctx, [line(L.clEmpty)]);
+    return reply(cs, ctx, [line(L.clIntro), ...prompt(cs, ctx)]);
+  }
   if (s.mode === "followup" && opts.concern) {
     const pond = pondOf(ctx, opts.concern.pondId);
     if (!pond) throw new Error("follow-up pond not found");
@@ -195,6 +227,14 @@ export function step(s: Session, input: Input, ctx: Ctx): Reply {
 
   if (input.type === "save_result") {
     if (s.step !== "saving") return reply(s, ctx, []);
+    if (s.mode === "aftercall") {
+      if (!input.ok) return goto(s, ctx, "ac_confirm", [line(L.saveFailed)]);
+      return goto({ ...s, tech: null, techSaved: s.techSaved + 1, outcome: "saved" }, ctx, "ac_more", [line(L.acSaved)]);
+    }
+    if (s.mode === "checklist") {
+      if (!input.ok) return goto(s, ctx, "cl_item", [line(L.saveFailed)]);
+      return nextChecklistItem({ ...s, outcome: "saved" }, ctx, [line(L.clMarked)]);
+    }
     if (!input.ok) return goto(s, ctx, "save_retry");
     const done: Session = { ...s, step: "done", savedId: input.id ?? null, outcome: "saved", failures: 0 };
     if (s.mode === "followup") {
@@ -214,8 +254,12 @@ export function step(s: Session, input: Input, ctx: Ctx): Reply {
   if (!normalize(text)) return retry(s, ctx, line(L.notHeard));
 
   const intent = detectIntent(text);
-  if (intent === "medical") return reply(s, ctx, [line(L.medical), ...prompt(s, ctx)]);
-  if (intent === "cancel") return reply({ ...s, step: "done", outcome: "cancelled" }, ctx, [line(L.cancelled)]);
+  // After the call the farmer is repeating the technician's words, which may name medicines: record, never answer.
+  if (intent === "medical" && s.mode !== "aftercall") return reply(s, ctx, [line(L.medical), ...prompt(s, ctx)]);
+  if (intent === "cancel") {
+    if (s.mode === "aftercall" && s.techSaved) return finishAftercall(s, ctx);
+    return reply({ ...s, step: "done", outcome: "cancelled" }, ctx, [line(L.cancelled)]);
+  }
   if (intent === "repeat") return reply(s, ctx, prompt(s, ctx));
 
   return onHeard(s, text, intent, ctx);
@@ -236,6 +280,7 @@ function choosePond(s: Session, pondId: string, ctx: Ctx): Reply {
   const pond = pondOf(ctx, pondId);
   if (!pond) return retry(s, ctx, line(L.notHeard));
   const next: Session = { ...s, pondId: pond.id, candidatePondId: pond.id };
+  if (s.mode === "aftercall") return goto(next, ctx, "ac_step");
   const history = recall({ pond, lastFeed: pond.lastFeed, lastDo: pond.lastDo, lastConcern: pond.lastConcern }, ctx.today);
   return goto(next, ctx, "ask_since", history);
 }
@@ -269,6 +314,17 @@ function onHeard(s: Session, text: string, intent: ReturnType<typeof detectInten
       }
       // No number: keep the farmer's own words, never a guessed amount.
       return goto({ ...s, feed: { text, kg: null } }, ctx, "ask_tested", [line(L.heardOk)]);
+    }
+    case "ac_step": {
+      const short = normalize(text).split(" ").length <= 2;
+      if (!text || intent === "skip" || isThatsAll(text) || (short && yesNo(text) === "no")) return finishAftercall(s, ctx);
+      return takeTechStep(s, text, ctx);
+    }
+    case "ac_more": {
+      if (isThatsAll(text)) return finishAftercall(s, ctx);
+      // a new instruction spoken straight away, instead of yes/no
+      if (yesNo(text) === null && normalize(text).split(" ").length >= 2) return takeTechStep(s, text, ctx);
+      break;
     }
     case "ask_reading": {
       if (intent === "skip" || !text) return finishReadings(s, ctx);
@@ -369,6 +425,18 @@ function onYesNo(s: Session, yn: "yes" | "weak_yes" | "no", _text: string, ctx: 
       return goto({ ...s, feedingImproved: yes }, ctx, "fu_measured", [line(yes ? L.fuImproved : L.fuNotImproved)]);
     case "fu_measured":
       return yes ? goto(s, ctx, "ask_reading") : finishReadings(s, ctx);
+    case "ac_confirm": {
+      if (!yes || !s.tech || !s.pondId) return goto({ ...s, tech: null }, ctx, "ac_step", [line(L.acRepeat)]);
+      return reply({ ...s, step: "saving", failures: 0 }, ctx, [], { type: "save_tech_step", payload: { pondId: s.pondId, text: s.tech.text } });
+    }
+    case "ac_more":
+      return yes ? goto(s, ctx, "ac_step") : finishAftercall(s, ctx);
+    case "cl_item": {
+      const item = s.checklist[s.clIndex];
+      if (!item) return reply({ ...s, step: "done" }, ctx, [line(L.clDone)]);
+      if (!yes) return nextChecklistItem(s, ctx, [line(L.clKept)]);
+      return reply({ ...s, step: "saving", failures: 0 }, ctx, [], { type: "tick_step", payload: { id: item.id, done: true } });
+    }
     default:
       return reply(s, ctx, prompt(s, ctx));
   }
@@ -441,3 +509,24 @@ export function guidanceLines(g: Guidance, mode: Session["mode"]): Line[] {
 }
 
 export { buildGuidance };
+
+// ---------- After the call and checklist ----------
+
+const THATS_ALL = ["అంతే", "అంతేనండి", "అయిపోయింది", "ఇంకేం లేదు", "ఇంకా ఏమీ లేదు", "thats all", "that is all", "nothing else"];
+const isThatsAll = (text: string) => THATS_ALL.some((w) => normalize(text).includes(normalize(w)));
+
+function takeTechStep(s: Session, text: string, ctx: Ctx): Reply {
+  const kind = classifyTechStep(text);
+  return goto({ ...s, tech: { text, kind } }, ctx, "ac_confirm", kind === "medicine" ? [line(L.acMedicine)] : []);
+}
+
+function finishAftercall(s: Session, ctx: Ctx): Reply {
+  const done: Session = { ...s, step: "done", tech: null, outcome: s.techSaved ? "saved" : "not_saved" };
+  return reply(done, ctx, [line(s.techSaved ? L.acDone : L.notSaved)]);
+}
+
+function nextChecklistItem(s: Session, ctx: Ctx, before: Line[]): Reply {
+  const i = s.clIndex + 1;
+  if (i >= s.checklist.length) return reply({ ...s, clIndex: i, step: "done" }, ctx, [...before, line(L.clDone)]);
+  return goto({ ...s, clIndex: i }, ctx, "cl_item", before);
+}

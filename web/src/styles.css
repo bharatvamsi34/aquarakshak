@@ -262,3 +262,16 @@ h1, h2, h3 { margin: 0; }
 .summary-card h4 { font-size: .85rem; margin: 10px 0 4px; color: var(--brand); text-transform: uppercase; letter-spacing: .03em; }
 .summary-card ul { margin: 0; padding-left: 18px; }
 .summary-card li { margin-bottom: 3px; }
+
+/* ---------- After the call ---------- */
+.secondary-row { width: 100%; margin-top: 8px; }
+.secondary-row button .en { font-size: .72rem; }
+.tech-list { background: #f6f2ff; border: 1px solid #ddd2f7; border-radius: 12px; padding: 8px 10px; display: grid; gap: 6px; }
+.tech-list h3 .te { font-size: .85rem; }
+.checklist, .medicine-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.checklist li { display: flex; align-items: center; gap: 8px; }
+.checklist li.done span { text-decoration: line-through; color: var(--muted); }
+.tick { width: 34px; height: 34px; border-radius: 8px; border: 2px solid #8a6ad1; background: #fff; color: #5a3fb0; font-weight: 800; flex: none; }
+.checklist li.done .tick { background: #8a6ad1; color: #fff; }
+.medicine-list li { background: #fff4e0; border: 1px solid #f0cf8a; border-radius: 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 2px; }
+.medicine-list .flag { font-size: .78rem; color: #7a4b00; font-weight: 600; }

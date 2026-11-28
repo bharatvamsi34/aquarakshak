@@ -2,6 +2,7 @@ import type { AppConfig, Concern, PondOverview } from "../../../shared/types.ts"
 import { PondCard } from "../components/PondCard.tsx";
 import { Te } from "../components/Te.tsx";
 import { dateEn, dateTe } from "../format.ts";
+import { TechChecklist } from "../components/TechChecklist.tsx";
 
 export interface HomeProps {
   config: AppConfig | null;
@@ -10,6 +11,9 @@ export interface HomeProps {
   selectedPondId: string | null;
   onSelectPond: (id: string) => void;
   onMic: () => void;
+  onAfterCall: () => void;
+  onChecklist: () => void;
+  openTasks: number;
   onFollowUp: (c: Concern) => void;
   onOpenDiary: (pondId: string) => void;
   onResetDemo: () => void;
@@ -31,6 +35,16 @@ export function Home(p: HomeProps) {
           en="e.g. “Prawns in Pond 2 are off-feed”"
           className="mic-hint"
         />
+        <div className="row secondary-row">
+          <button type="button" onClick={p.onAfterCall}>
+            <span lang="te">📞 టెక్నీషియన్ ఏం చెప్పారు?</span>
+            <span className="en">After the technician call</span>
+          </button>
+          <button type="button" onClick={p.onChecklist} disabled={!p.selectedPondId}>
+            <span lang="te">✓ చెక్‌లిస్ట్ {p.selectedPondId ? `(${p.openTasks})` : ""}</span>
+            <span className="en">{p.selectedPondId ? "Tick tasks by voice" : "Choose a pond first"}</span>
+          </button>
+        </div>
       </section>
 
       <section>
@@ -39,6 +53,7 @@ export function Home(p: HomeProps) {
           {p.ponds.map((pond) => (
             <div key={pond.id} className="pond-slot">
               <PondCard pond={pond} selected={pond.id === p.selectedPondId} onSelect={() => p.onSelectPond(pond.id)} />
+              {pond.id === p.selectedPondId && <TechChecklist pondId={pond.id} />}
               <button type="button" className="link-btn" onClick={() => p.onOpenDiary(pond.id)}>
                 <span lang="te">డైరీ చూడండి</span> <span className="en">Open diary</span>
               </button>
