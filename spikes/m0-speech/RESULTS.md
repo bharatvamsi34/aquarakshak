@@ -1,7 +1,7 @@
 # M0 results: Telugu speech in the browser
 
 Tested 28 Nov 2026 with the 82-card runner in this folder.
-Devices: Android 10 phone, Chrome 158 (all 82 cards) and Windows 11, Chrome 158 (groups A–E).
+Devices: Android 10 phone, Chrome 158, and Windows laptop, Chrome 158. All 82 cards on both.
 
 ## Verdict
 
@@ -11,10 +11,12 @@ Per the build brief, the Sarvam adapter therefore stays at M6 and is the first t
 | Check | Android Chrome | Windows Chrome |
 |---|---|---|
 | Speech recognition `te-IN` | Works | Works |
-| Telugu voice for speech output | "Telugu India" (`te_IN`, on device), all 9 output cards judged clear | **None installed**: no spoken output |
-| 2.8 never stored as 28 | Held on every try, incl. noise, distance, second speaker | Held on every try |
+| Telugu voice for speech output | "Telugu India" (`te_IN`, on device), all 9 output cards judged clear | **None installed**: browser default voice only, all 9 output cards judged "partly" |
+| 2.8 never stored as 28 | Held on every try, incl. noise, distance, second speaker | Held on every try, incl. noise, distance, second speaker |
+| Noise and distance (G) | 8 of 8 pass | 6 pass, 2 partly |
+| Mic blocked (H2) | Empty result, no error | Clear `not-allowed` error |
 
-Android card totals on the tester's verdicts: 71 pass, 6 partly, 5 fail (of 82). The fails and partials are covered in the table below.
+Card totals on the tester's verdicts (of 82): Android 71 pass, 6 partly, 5 fail. Windows 61 pass, 20 partly, 1 fail (9 of the partials are speech output with no Telugu voice). The fails and partials are covered in the table below.
 
 ## What works
 
@@ -39,9 +41,12 @@ Android card totals on the tester's verdicts: 71 pass, 6 partly, 5 fail (of 82).
 | 8 | Mic blocked and airplane mode gave **no clear error**: just an empty or aborted result | Check `navigator.onLine` and mic permission ourselves and show a clear Telugu message plus demo mode |
 | 9 | Rapid tapping left the recogniser stuck for several taps | One recogniser at a time; ignore taps while starting or stopping |
 | 10 | Confidence scores are low and Windows gives 0 for alternatives | Never use confidence as a pass/fail threshold |
+| 11 | With fan noise on Windows, "DO" was heard as vivo / జియో / అయ్యో, while 2.8 stayed right | Never rely on the parameter word alone; the app asks which reading it is and confirms it |
+| 12 | Alternatives for "2.8" included 2.08 and 2.0 (top result was always 2.8) | Use only the top result, then read the value back digit by digit and confirm |
 
 ## Risk to note
 
 A judge running the app on a Windows laptop will **not hear Telugu**: there is no Telugu voice.
 The screen still shows every line in Telugu with an English gloss. The demo video should be recorded on the Android phone.
-The Sarvam adapter (M6) would fix laptop audio, so it is worth keeping if time allows.
+Sarvam does not fix this for judges running the app locally: they will have no `SARVAM_API_KEY`, so they get browser speech.
+It only helps on the live link (deployed with our key) and in the video. That supports keeping Sarvam at M6, not earlier.
