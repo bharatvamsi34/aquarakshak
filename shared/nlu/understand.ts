@@ -16,11 +16,16 @@ function matchesShort(norm: string, toks: string[], words: readonly string[]): b
   return words.some((w) => (w.includes(" ") ? findWord(norm, w) >= 0 : toks.includes(w.toLowerCase())));
 }
 
+/** Telugu puts the negative on the verb: చేయలేదు ("did not do"), చూడలేదండి. Found in M0 card A9. */
+const NEG_VERB = /(లేదు|లేదండి|లేదుగా)$/;
+/** Plain past-tense "I did / we did" answers: చేశాను, చేసాము, చూశాను, కొలిచాను. */
+const DID_WORDS = ["చేశాను", "చేసాను", "చేశాం", "చేసాం", "చేశాము", "చేసాము", "చేశా", "చూశాను", "చూసాను", "కొలిచాను", "కొలిచాం", "tested", "checked"];
+
 export function yesNo(text: string): YesNo {
   const norm = normalize(text);
   const toks = norm.split(" ");
-  const no = matchesShort(norm, toks, NO);
-  const yes = matchesShort(norm, toks, YES_STRONG);
+  const no = matchesShort(norm, toks, NO) || toks.some((t) => t.length > 4 && NEG_VERB.test(t));
+  const yes = matchesShort(norm, toks, YES_STRONG) || toks.some((t) => DID_WORDS.includes(t));
   const weak = matchesShort(norm, toks, YES_WEAK);
   if (no && (yes || weak)) {
     // "కాదు, ..." at the start is a no followed by a correction; anything else is unclear.

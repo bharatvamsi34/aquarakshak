@@ -84,6 +84,11 @@ test("yes / no, with one-syllable answers marked weak", () => {
   for (const t of ["కాదు", "లేదు", "వద్దు", "నో", "no"]) assert.equal(yesNo(t), "no", t);
   for (const t of ["హా", "హ", "హో", "ఆ"]) assert.equal(yesNo(t), "weak_yes", t);
   assert.equal(yesNo("కాదు, 2.6"), "no");
+  // negative on the verb (M0 card A9) and "I did" answers
+  assert.equal(yesNo("ఆక్సిజన్ టెస్ట్ చేయలేదు"), "no");
+  assert.equal(yesNo("చూడలేదండి"), "no");
+  assert.equal(yesNo("టెస్ట్ చేశాను"), "yes");
+  assert.equal(yesNo("కొలిచాను"), "yes");
   assert.equal(yesNo("ఆక్సిజన్ 2.8"), null);
 });
 
