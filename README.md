@@ -173,7 +173,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 
 Built by BV, solo, between 27 and 30 Nov 2026.
 
-- **Spoken, not typed:** every instruction to the coding agent was dictated with [Wispr Flow](https://wisprflow.ai):
+- **Spoken, not typed:** instructions to the coding agent were dictated with [Wispr Flow](https://wisprflow.ai):
   plans, approvals, test reports, corrections.
 - **Claude Code wrote the code**, one approved milestone at a time (M0 speech check → M1 skeleton → M2 state machine →
   M3 speech and demo mode → M4 diary and summary → M5 After the call → M6 Sarvam → M7 release), with small commits.
