@@ -240,3 +240,25 @@ h1, h2, h3 { margin: 0; }
 .clip-actions .rec { color: var(--danger); font-weight: 700; }
 .clip-actions .rec.on { background: var(--danger); color: #fff; }
 .clip-actions .save { background: var(--brand); color: #fff; border: 0; }
+
+/* ---------- Diary and summary ---------- */
+.diary h2, .summary h2 { margin-bottom: 4px; }
+.diary-day h3 { font-size: .9rem; display: flex; gap: 6px; align-items: baseline; margin: 6px 0; color: var(--brand); }
+.diary-day ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.entry { background: var(--card); border-radius: 10px; padding: 8px 10px; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+.entry .te { font-weight: 600; }
+.entry-session { border-left: 5px solid var(--brand-2); }
+.entry-followup { border-left: 5px solid var(--accent); }
+.entry-concern { border-left: 5px solid #e0a12b; }
+.entry-technician { border-left: 5px solid #8a6ad1; }
+.entry details { flex: 1; }
+.entry summary { cursor: pointer; display: flex; flex-direction: column; }
+.entry-body p { margin: 4px 0; }
+.entry-body ol { margin: 4px 0; padding-left: 18px; }
+.reading-line.low .te { color: var(--danger); }
+.summary-card { background: var(--card); border-radius: 14px; padding: 12px 14px; border-top: 6px solid var(--brand-2); }
+.summary-card.low { border-top-color: var(--danger); }
+.summary-card h3 { font-size: 1rem; margin-bottom: 8px; }
+.summary-card h4 { font-size: .85rem; margin: 10px 0 4px; color: var(--brand); text-transform: uppercase; letter-spacing: .03em; }
+.summary-card ul { margin: 0; padding-left: 18px; }
+.summary-card li { margin-bottom: 3px; }

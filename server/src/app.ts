@@ -11,6 +11,7 @@ import { HttpError } from "./errors.ts";
 import { saveFollowup, saveSession } from "./records.ts";
 import { followupFrom, sessionFrom } from "./validate.ts";
 import { clipExt, isClipId, saveClip } from "./clips.ts";
+import { technicianSummary } from "./summary.ts";
 import { CLIPS } from "../../shared/speech/lines.ts";
 import type { AppConfig } from "../../shared/types.ts";
 
@@ -63,6 +64,13 @@ export function createApp({ db, config, realNow = Date.now }: AppDeps) {
   app.get("/api/ponds/:id/diary", (req, res) => {
     const pond = pondOr404(req.params.id);
     res.json({ pond, items: repo.diaryFor(db, pond.id) });
+  });
+
+  app.get("/api/ponds/:id/technician-summary", (req, res) => {
+    const pond = pondOr404(req.params.id);
+    const diaryId = req.query.session ? Number(req.query.session) : null;
+    if (diaryId !== null && !Number.isInteger(diaryId)) throw new HttpError(400, "bad session id");
+    res.json(technicianSummary(db, clock, pond.id, diaryId));
   });
 
   app.get("/api/followups", (_req, res) => {

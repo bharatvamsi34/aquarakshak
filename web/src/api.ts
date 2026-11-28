@@ -1,5 +1,13 @@
 import type { AppConfig, Concern, DiaryItem, Pond, PondOverview } from "../../shared/types.ts";
 
+export interface TechnicianSummary {
+  pondId: string;
+  title: string;
+  sections: { heading: string; lines: string[] }[];
+  text: string;
+  hasLowDo: boolean;
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
@@ -20,6 +28,8 @@ export const api = {
   pond: (id: string) => call<PondOverview>(`/api/ponds/${id}`),
   diary: (id: string) => call<{ pond: Pond; items: DiaryItem[] }>(`/api/ponds/${id}/diary`),
   followups: () => call<Concern[]>("/api/followups"),
+  summary: (pondId: string, diaryId: number | null) =>
+    call<TechnicianSummary>(`/api/ponds/${pondId}/technician-summary${diaryId ? `?session=${diaryId}` : ""}`),
   resetDemo: () => post<{ ok: boolean }>("/api/demo/reset"),
   nextDay: () => post<{ ok: boolean; today: string }>("/api/demo/next-day"),
   post,

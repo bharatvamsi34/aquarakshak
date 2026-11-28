@@ -6,6 +6,7 @@ import { openDb } from "./db.ts";
 import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 import type { DiaryItem, PondOverview } from "../../shared/types.ts";
+import { FORBIDDEN_GUIDANCE_WORDS } from "../../shared/safety.ts";
 
 let server: Server;
 let base = "";
@@ -108,6 +109,20 @@ test("impossible values, wrong units and mismatched ponds are rejected", async (
     session({ feed: { text: "x", kg: -3 } }),
   ];
   for (const b of bad) assert.equal((await postRaw("/api/ponds/pond-2/sessions", b)).status, 400, JSON.stringify(b).slice(0, 120));
+});
+
+test("technician summary holds only this pond's reported and confirmed facts", async () => {
+  const s = await get<{ text: string; hasLowDo: boolean }>("/api/ponds/pond-2/technician-summary");
+  assert.match(s.text, /Pond 2 West/);
+  assert.match(s.text, /crop day 48/);
+  assert.match(s.text, /Prawns off-feed/);
+  assert.match(s.text, /Oxygen \(DO\): 2\.8 mg\/L at/);
+  assert.match(s.text, /Last feed: 24 kg/);
+  assert.match(s.text, /Open concerns:\n• /);
+  assert.equal(s.hasLowDo, true);
+  assert.ok(!s.text.includes("Pond 1"));
+  for (const w of FORBIDDEN_GUIDANCE_WORDS) assert.ok(!s.text.toLowerCase().includes(w.toLowerCase()), w);
+  assert.equal((await fetch(base + "/api/ponds/pond-1/technician-summary?session=1")).status, 404);
 });
 
 test("follow-up appends to the same pond and closes the concern when feeding improved and DO is not low", async () => {

@@ -7,6 +7,8 @@ import { SafetyNotice } from "./components/SafetyNotice.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Conversation } from "./screens/Conversation.tsx";
 import { Recorder } from "./screens/Recorder.tsx";
+import { Diary } from "./screens/Diary.tsx";
+import { Summary } from "./screens/Summary.tsx";
 import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
 import { LocalSpeaker, loadManifest } from "./speech/speaker.ts";
 import type { Speaker } from "./speech/types.ts";
@@ -15,7 +17,7 @@ type Screen =
   | { name: "home" }
   | { name: "conversation"; key: number; mode: "emergency" | "followup"; pondId: string | null; concern?: Concern; listenFirst: boolean }
   | { name: "diary"; pondId: string }
-  | { name: "summary"; pondId: string; diaryId: number | null }
+  | { name: "summary"; pondId: string; diaryId: number | null; back?: "diary" | "home" }
   | { name: "record" };
 
 const fromHash = (): Screen => (window.location.hash === "#/record" ? { name: "record" } : { name: "home" });
@@ -143,10 +145,21 @@ export function App() {
         />
       )}
 
-      {(screen.name === "diary" || screen.name === "summary") && (
-        <main className="screen">
-          <button type="button" className="link-btn" onClick={goHome}>← Home</button>
-        </main>
+      {screen.name === "diary" && (
+        <Diary
+          key={screen.pondId}
+          pondId={screen.pondId}
+          onBack={goHome}
+          onSummary={(diaryId) => setScreen({ name: "summary", pondId: screen.pondId, diaryId, back: "diary" })}
+        />
+      )}
+
+      {screen.name === "summary" && (
+        <Summary
+          pondId={screen.pondId}
+          diaryId={screen.diaryId}
+          onBack={() => (screen.back === "diary" ? setScreen({ name: "diary", pondId: screen.pondId }) : goHome())}
+        />
       )}
 
       {screen.name === "record" && <Recorder onHome={goHome} />}
