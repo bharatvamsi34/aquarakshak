@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="te">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AquaRakshak M0: Telugu speech test</title>
+<style>
+  body { font-family: system-ui, "Noto Sans Telugu", sans-serif; margin: 0; padding: 16px; max-width: 720px; margin-inline: auto; background: #f4f8f9; color: #12303a; }
+  h1 { font-size: 1.3rem; margin: 0 0 4px; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  section { background: #fff; border-radius: 12px; padding: 14px; margin: 12px 0; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+  .gloss { font-size: .8rem; color: #5b7580; }
+  .ok { color: #11753a; font-weight: 600; } .bad { color: #b3261e; font-weight: 600; }
+  #mic { width: 120px; height: 120px; border-radius: 50%; border: 0; font-size: 2.6rem; background: #0b6e8a; color: #fff; display: block; margin: 8px auto; }
+  #mic.on { background: #b3261e; }
+  button { font: inherit; padding: 10px 14px; border-radius: 8px; border: 1px solid #0b6e8a; background: #e7f3f6; margin: 4px 4px 4px 0; text-align: left; }
+  #interim { color: #5b7580; min-height: 1.4em; }
+  #finals li { margin-bottom: 6px; }
+  table { border-collapse: collapse; width: 100%; font-size: .85rem; }
+  td { border-top: 1px solid #e2eaed; padding: 4px; }
+  tr.te { background: #e6f6ea; font-weight: 600; }
+  select { font: inherit; padding: 6px; max-width: 100%; }
+  textarea { width: 100%; box-sizing: border-box; height: 140px; font: .8rem monospace; }
+</style>
+</head>
+<body>
+<h1>AquaRakshak M0: Telugu speech test</h1>
+<p class="gloss">Throwaway test page. Not part of the product.</p>
+
+<section>
+  <h2>1. Environment</h2>
+  <div id="env"></div>
+</section>
+
+<section>
+  <h2>2. Recognition (te-IN)</h2>
+  <button id="mic" aria-label="Start listening">🎤</button>
+  <p id="status" class="gloss" style="text-align:center">Tap the mic, read a phrase below, then wait.</p>
+  <p id="interim"></p>
+  <ol id="finals"></ol>
+  <p><b>Read these aloud, one at a time:</b></p>
+  <ol>
+    <li>రెండో చెరువులో రొయ్యలు మేత తినడం లేదు, నీళ్ల రంగు మారింది.<div class="gloss">Prawns in Pond 2 are off-feed; water colour changed.</div></li>
+    <li>అవును<div class="gloss">Yes</div></li>
+    <li>కాదు<div class="gloss">No</div></li>
+    <li>Oxygen two point eight<div class="gloss">English words, spoken in a Telugu sentence style</div></li>
+    <li>ఆక్సిజన్ రెండు పాయింట్ ఎనిమిది<div class="gloss">Oxygen two point eight (Telugu numbers)</div></li>
+    <li>రెండో చెరువు<div class="gloss">Pond 2</div></li>
+  </ol>
+</section>
+
+<section>
+  <h2>3. Speech output</h2>
+  <label>Voice: <select id="voice"></select></label>
+  <div id="say"></div>
+</section>
+
+<section>
+  <h2>4. Results</h2>
+  <button id="copy">Copy results</button>
+  <textarea id="report" readonly></textarea>
+</section>
+
+<script>
+const log = [];
+const $ = (id) => document.getElementById(id);
+function note(line) { log.push(new Date().toLocaleTimeString() + "  " + line); renderReport(); }
+function renderReport() {
+  $("report").value = ["AquaRakshak M0 report", navigator.userAgent, "", envLines.join("\n"), "", ...log].join("\n");
+}
+
+// ---------- Environment ----------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const envLines = [
+  "Secure context (mic allowed): " + window.isSecureContext,
+  "SpeechRecognition available: " + !!SR,
+  "speechSynthesis available: " + ("speechSynthesis" in window),
+];
+function renderEnv(voices) {
+  const te = voices.filter((v) => v.lang.toLowerCase().replace("_", "-").startsWith("te"));
+  const lines = envLines.slice(0, 3).concat("Voices: " + voices.length + ", Telugu voices: " + (te.map((v) => v.name).join(", ") || "none"));
+  envLines.length = 0; envLines.push(...lines);
+  $("env").innerHTML = lines.map((l) => {
+    const good = /true|Telugu voices: (?!none)/.test(l), bad = /false|Telugu voices: none/.test(l);
+    return `<div class="${good ? "ok" : bad ? "bad" : ""}">${l}</div>`;
+  }).join("") +
+    "<details><summary>All voices</summary><table>" +
+    voices.map((v) => `<tr class="${te.includes(v) ? "te" : ""}"><td>${v.name}</td><td>${v.lang}</td><td>${v.localService ? "on device" : "network"}</td></tr>`).join("") +
+    "</table></details>";
+  renderReport();
+}
+
+// ---------- Recognition ----------
+let rec = null, listening = false;
+function digitsIn(text) {
+  const m = text.match(/\d+(?:[.,]\d+)?/g);
+  return m ? " | numbers seen: " + m.join(", ") : "";
+}
+if (SR) {
+  rec = new SR();
+  rec.lang = "te-IN";
+  rec.interimResults = true;
+  rec.maxAlternatives = 3;
+  rec.continuous = false;
+  rec.onstart = () => { listening = true; $("mic").classList.add("on"); $("status").textContent = "Listening…"; };
+  rec.onend = () => { listening = false; $("mic").classList.remove("on"); $("status").textContent = "Stopped. Tap the mic for the next phrase."; $("interim").textContent = ""; };
+  rec.onerror = (e) => { $("status").innerHTML = `<span class="bad">Error: ${e.error}</span>`; note("RECOGNITION ERROR: " + e.error); };
+  rec.onresult = (e) => {
+    let interim = "";
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (!r.isFinal) { interim += r[0].transcript; continue; }
+      const alts = Array.from(r).map((a) => `${a.transcript.trim()} (${a.confidence ? a.confidence.toFixed(2) : "n/a"})`);
+      const li = document.createElement("li");
+      li.innerHTML = `<b>${alts[0]}</b>${alts.length > 1 ? `<div class="gloss">Alternatives: ${alts.slice(1).join(" · ")}</div>` : ""}`;
+      $("finals").appendChild(li);
+      note("HEARD: " + alts.join("  ||  ") + digitsIn(alts[0]));
+    }
+    $("interim").textContent = interim;
+  };
+} else {
+  $("mic").disabled = true;
+  $("status").innerHTML = '<span class="bad">Speech recognition is not available in this browser.</span>';
+}
+$("mic").onclick = () => {
+  if (!rec) return;
+  if (listening) rec.stop();
+  else { try { rec.start(); } catch (err) { note("START FAILED: " + err.message); } }
+};
+
+// ---------- Speech output ----------
+const lines = [
+  ["రెండో చెరువు గురించేనా?", "Do you mean Pond 2?"],
+  ["ఎప్పటి నుంచి?", "Since when?"],
+  ["ఈ వివరాలు చెరువు డైరీలో సేవ్ చేయనా?", "Save to the pond diary?"],
+  ["మీరు చెప్పింది రెండు పాయింట్ ఎనిమిది. సరేనా?", "You said two point eight. Correct?"],
+];
+let voices = [];
+function loadVoices() {
+  voices = speechSynthesis.getVoices();
+  const sel = $("voice");
+  sel.innerHTML = voices.map((v, i) => `<option value="${i}">${v.name} (${v.lang})</option>`).join("");
+  const te = voices.findIndex((v) => v.lang.toLowerCase().replace("_", "-").startsWith("te"));
+  if (te >= 0) sel.value = te;
+  renderEnv(voices);
+}
+if ("speechSynthesis" in window) {
+  loadVoices();
+  speechSynthesis.onvoiceschanged = loadVoices;
+}
+$("say").innerHTML = lines.map(([te, en], i) => `<button data-i="${i}">🔊 ${te}<div class="gloss">${en}</div></button>`).join("");
+$("say").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const text = lines[b.dataset.i][0];
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "te-IN";
+  const v = voices[$("voice").value]; if (v) u.voice = v;
+  u.onstart = () => note(`SPOKE with "${v ? v.name : "default"}": ${text}`);
+  u.onerror = (ev) => note("SPEECH ERROR: " + ev.error);
+  speechSynthesis.cancel();
+  speechSynthesis.speak(u);
+};
+
+// ---------- Report ----------
+$("copy").onclick = async () => {
+  renderReport();
+  try { await navigator.clipboard.writeText($("report").value); $("copy").textContent = "Copied ✓"; }
+  catch { $("report").select(); document.execCommand("copy"); $("copy").textContent = "Copied (fallback)"; }
+  setTimeout(() => ($("copy").textContent = "Copy results"), 2000);
+};
+renderReport();
+</script>
+</body>
+</html>
