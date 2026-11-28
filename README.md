@@ -1,0 +1,147 @@
+# AquaRakshak · ఆక్వా రక్షక్
+
+**The first 10 minutes of a pond emergency, by voice, in Telugu.**
+
+AquaRakshak is a Telugu voice companion for small Vannamei shrimp farmers in coastal Andhra Pradesh.
+When prawns go off-feed or the water changes colour, the farmer taps one button and talks. The app
+confirms which pond, reads back that pond's recorded history, asks one question at a time, takes the
+water reading digit by digit, and gives three clearly separated things: **what you reported**,
+**what was measured**, **what to check or do next**. It saves to a pond diary only after a spoken
+“yes”, and checks in again the next day.
+
+It is **decision support, not diagnosis**. It never names a disease and never suggests a medicine or a dose.
+
+> Scaler × Wispr “India Runs on Voice”, Round 2 prototype. The data on screen is **sample data**.
+
+## Who it is for, and why voice
+
+From interviews with seven farmers in Eluru district: one farmer saw the water change colour and
+the prawns go off-feed, did not know what to check first, delayed the water test and the technician
+call, and lost the crop in two months. Farmers keep no written records, answer technicians from
+memory, can't read lab reports unaided, and forget the steps a technician gives over the phone.
+
+These farmers speak everyday coastal Telugu mixed with English farm words (feed, oxygen, DO, pH,
+check tray). Typing, forms and logins don't work at a pond edge with wet hands. **The main task is done
+by speaking**: report, answer, read out the meter, confirm, save, follow up.
+
+## Run it
+
+```bash
+docker compose up --build
+```
+
+Open **http://localhost:8080**. No `.env` and no keys are needed. Health check: http://localhost:8080/health
+
+Use **Chrome** (desktop or Android) for voice. On the first tap, allow the microphone.
+
+<details><summary>Without Docker (Node 24.21+)</summary>
+
+```bash
+npm ci
+npm run build
+npm start            # http://localhost:8080
+npm test             # 59 tests: number parsing, the DO rule, the full flow, the API
+```
+</details>
+
+### A two-minute demo path
+
+1. Tap the big mic and say: **రెండో చెరువులో రొయ్యలు మేత తినడం లేదు, నీళ్ల రంగు మారింది** (“Prawns in Pond 2 are off-feed; water colour changed.”)
+2. Answer: అవును → రెండు రోజుల నుంచి → నిన్న 24 కేజీలు → అవును → లేదు → **ఆక్సిజన్ 2.8** → mg per litre → అవును → లేదు
+3. See the **urgent low-oxygen warning** with the MPEDA source, then say అవును to save.
+4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** and the follow-up card.
+5. Try **📞 After the technician call** and the **✓ Checklist**.
+
+No microphone, or a browser without speech recognition? The app switches to a clearly labelled
+**demo mode**: large sample phrases you tap. They drive the same conversation and are always marked
+“tapped”, never “heard”.
+
+## What works without keys, and what needs one
+
+| Feature | No key | `SARVAM_API_KEY` set |
+|---|---|---|
+| Main screen, ponds, diary, follow-ups, summary, After the call | ✅ | ✅ |
+| Listening (Telugu speech-to-text) | ✅ Chrome's built-in recognition (`te-IN`, needs internet) | ✅ Sarvam `saaras:v4`, through our server |
+| Speaking Telugu | ✅ pre-recorded clips if present, else the device's Telugu voice (Android has one), else on-screen text | ✅ Sarvam `bulbul:v4-flash` |
+| Badge | “Browser speech” + “Sarvam: key not set” | “Sarvam” |
+
+The key is only ever read by the server. The browser never sees it.
+
+## Environment variables
+
+All optional. See [.env.example](.env.example).
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `SARVAM_API_KEY` | empty | Enables the Sarvam provider (server-side proxy). |
+| `SPEECH_PROVIDER` | `sarvam` if a key is set, else `browser` | Set `browser` to force browser speech. |
+| `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `bulbul:v4-flash` / `kavitha_te_conversation` | Sarvam voice. |
+| `PORT` | `8080` | HTTP port. |
+| `DATA_DIR` | `/data` in Docker, `./data` locally | Where the SQLite file lives (a Docker volume). |
+
+## Architecture
+
+- **One Node 24 + TypeScript service** (`server/`): Express JSON API plus the built web app. It runs `.ts`
+  directly (Node's type stripping), so the server has no build step.
+- **SQLite via Node's built-in `node:sqlite`**, so nothing native has to compile in Docker. Data lives on the
+  `aquarakshak-data` volume and survives restarts.
+- **React + TypeScript web app** (`web/`), mobile-first: Home, Conversation, Pond diary, Technician summary.
+- **The conversation is a deterministic state machine** (`shared/engine/conversation.ts`). Program logic
+  alone decides step order, number parsing, units, the threshold, confirmation and saving. No LLM is used.
+- **Speech provider interface** (`web/src/speech/`): `browser` (Web Speech API) or `sarvam` (our server proxies
+  `/api/speech/stt` and `/api/speech/tts`).
+- **Every spoken line** (`shared/speech/lines.ts`) is Telugu with an English gloss on screen, and is built from
+  107 short clips (questions, digits, units, pond names). Pre-recorded clips let a laptop with no Telugu voice
+  speak without a key. See [docs/telugu-audio.md](docs/telugu-audio.md).
+- The server re-validates everything it saves (possible ranges, units, pond) and recomputes the guidance itself.
+
+```
+shared/   engine (state machine, guidance, after-call) · nlu (numbers, words) · speech lines · safety rule
+server/   API, SQLite, sample data, validation, technician summary, Sarvam proxy, clip recorder
+web/      React screens, browser and Sarvam speech, demo mode
+spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Windows Chrome)
+```
+
+## Safety rules
+
+- **One verified rule only.** MPEDA's Better Management Practices recommend **4 to 6 ppm** dissolved oxygen,
+  with aeration advised below 4 ppm at night and early morning. Source:
+  [MPEDA Better Management Practices](https://mpeda.gov.in/?page_id=728). ppm and mg/L are treated as the same.
+- A **confirmed DO below 4 mg/L** shows an urgent warning in simple Telugu: check aeration, measure again,
+  call a qualified aquaculture technician, with the source shown.
+- Every other parameter says **“reference not yet configured”**. No invented thresholds.
+- **No disease names, no medicines, no doses.** Asked, the app says it cannot and points to a technician.
+- **Numbers are never guessed.** Readings are read back digit by digit (2.8 → రెండు పాయింట్ ఎనిమిది), the unit is
+  asked, and pond, value, unit and time are confirmed. “రెండు ఎనిమిది” (“two eight”) is unclear, so the app asks again;
+  2.8 is never stored as 28. Impossible values (pH above 14, DO 28, negatives) are rejected.
+- **Nothing is saved without a clear spoken yes** (or a tap). A one-syllable “హ” never confirms a save.
+- **After the call:** technician steps are saved as **“Technician said, not independently verified”**.
+  Medicine names, quantities and doses are kept in the farmer's exact words, flagged “confirm again with your
+  technician”, and never become checklist steps.
+- Shown on every screen: **“Guidance is demonstrative until reviewed by a qualified expert.”**
+
+## How it was tested
+
+- **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
+  (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
+  Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
+- **59 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+  corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
+  persistence across restart, no-key behaviour, and the Sarvam proxy against a fake network.
+
+## Known limitations
+
+- Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
+- Windows has no Telugu voice. Until the 107 clips are recorded (`npm run record`) or generated
+  (`npm run clips:sarvam`), a Windows laptop shows Telugu text but stays silent. Android Chrome speaks Telugu.
+- Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
+  Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
+- One farm, no login, no multi-user sync. Dates use a demo clock (Simulate next day).
+- The Sarvam adapter is built from Sarvam's current docs and tested against a fake network, but not yet against
+  the live service.
+- Uploading or transcribing the technician's call recording is out of scope (roadmap).
+
+## Built by voice
+
+Built by BV, solo, between 27 and 30 Nov 2026, **by voice with [Wispr Flow](https://wisprflow.ai) and Claude Code**.
+Instructions to the coding agent were spoken, not typed.
