@@ -1,0 +1,175 @@
+// Classifiers over one recognised utterance. They only label words; numbers come from numbers.ts
+// and are always confirmed by the farmer before anything is saved.
+
+import type { Param, Unit } from "../types.ts";
+import { findAll, findWord, hasAny, normalize } from "./text.ts";
+import {
+  CARDINALS, INTENT_WORDS, KG_WORDS, NO, ORDINALS, PARAM_WORDS, POND_NOUNS, SIDES, SYMPTOMS, UNIT_WORDS, YES_STRONG, YES_WEAK,
+} from "./lexicon.ts";
+import { readSingleValue, scanNumbers, type ValueRead } from "./numbers.ts";
+
+// ---------- yes / no ----------
+
+export type YesNo = "yes" | "weak_yes" | "no" | null;
+
+function matchesShort(norm: string, toks: string[], words: readonly string[]): boolean {
+  return words.some((w) => (w.includes(" ") ? findWord(norm, w) >= 0 : toks.includes(w.toLowerCase())));
+}
+
+export function yesNo(text: string): YesNo {
+  const norm = normalize(text);
+  const toks = norm.split(" ");
+  const no = matchesShort(norm, toks, NO);
+  const yes = matchesShort(norm, toks, YES_STRONG);
+  const weak = matchesShort(norm, toks, YES_WEAK);
+  if (no && (yes || weak)) {
+    // "కాదు, ..." at the start is a no followed by a correction; anything else is unclear.
+    return NO.includes(toks[0]) ? "no" : null;
+  }
+  if (no) return "no";
+  if (yes) return "yes";
+  if (weak) return "weak_yes";
+  return null;
+}
+
+// ---------- pond ----------
+
+export interface PondRef {
+  id: string;
+  number: number;
+  sideEn: string;
+}
+
+export type PondMatch = { kind: "one"; id: string } | { kind: "ambiguous"; ids: string[] } | { kind: "none" };
+
+/**
+ * Which pond the farmer means. Ordinals ("రెండో") and a pond word next to a number ("pond 2") count anywhere.
+ * With `bare`, a lone number or side ("రెండు", "west") also counts: used when answering "which pond?".
+ */
+export function detectPond(text: string, ponds: PondRef[], bare = false): PondMatch {
+  const norm = normalize(text);
+  const toks = norm.split(" ");
+  const found = new Set<string>();
+  for (const p of ponds) {
+    const ord = ORDINALS[p.number] ?? [];
+    const card = CARDINALS[p.number] ?? [String(p.number)];
+    const side = SIDES[p.sideEn] ?? [];
+    if (ord.some((w) => toks.some((t) => t.startsWith(w.toLowerCase())))) found.add(p.id);
+    // pond noun within one word of a cardinal
+    toks.forEach((t, i) => {
+      if (!POND_NOUNS.some((n) => t.startsWith(n.toLowerCase()))) return;
+      const near = [toks[i - 1], toks[i + 1], toks[i + 2]].filter(Boolean);
+      if (near.some((x) => card.includes(x))) found.add(p.id);
+    });
+    if (hasAny(norm, side)) found.add(p.id);
+    if (bare && toks.length <= 3 && toks.some((t) => card.includes(t))) found.add(p.id);
+  }
+  const ids = [...found];
+  if (ids.length === 1) return { kind: "one", id: ids[0] };
+  if (ids.length > 1) return { kind: "ambiguous", ids };
+  return { kind: "none" };
+}
+
+// ---------- symptoms ----------
+
+export function detectSymptoms(text: string): string[] {
+  const norm = normalize(text);
+  return SYMPTOMS.filter((s) => hasAny(norm, s.words)).map((s) => s.code);
+}
+
+// ---------- intents ----------
+
+export type Intent = "repeat" | "cancel" | "skip" | "medical";
+
+export function detectIntent(text: string): Intent | null {
+  const norm = normalize(text);
+  if (hasAny(norm, INTENT_WORDS.medical)) return "medical";
+  if (hasAny(norm, INTENT_WORDS.cancel)) return "cancel";
+  if (hasAny(norm, INTENT_WORDS.repeat)) return "repeat";
+  if (hasAny(norm, INTENT_WORDS.skip)) return "skip";
+  return null;
+}
+
+// ---------- readings ----------
+
+export interface HeardReading {
+  param: Param | null;
+  value: ValueRead;
+  unit: Unit | null;
+}
+
+const PARAMS = Object.keys(PARAM_WORDS) as Param[];
+const UNITS = Object.keys(UNIT_WORDS) as Unit[];
+
+/** Character offset of each token in the normalised text. */
+function tokenOffsets(norm: string): number[] {
+  const out: number[] = [];
+  let pos = 0;
+  for (const t of norm.split(" ")) {
+    out.push(pos);
+    pos += t.length + 1;
+  }
+  return out;
+}
+
+/**
+ * Split an utterance like "oxygen 2.8, pH 8.1" into one entry per parameter word.
+ * Numbers before the first parameter word belong to an entry with param = null.
+ */
+export function detectReadings(text: string): HeardReading[] {
+  const norm = normalize(text);
+  const scan = scanNumbers(text);
+  const offsets = tokenOffsets(norm);
+  const paramHits = PARAMS.flatMap((p) => findAll(norm, PARAM_WORDS[p]).map(([at]) => ({ at, p })))
+    .sort((a, b) => a.at - b.at)
+    // the same spot can match two spellings; keep the first
+    .filter((h, i, arr) => i === 0 || h.at !== arr[i - 1].at);
+  const unitHits = UNITS.flatMap((u) => findAll(norm, UNIT_WORDS[u]).map(([at]) => ({ at, u })));
+
+  const bounds = [{ at: -1, p: null as Param | null }, ...paramHits.map((h) => ({ at: h.at, p: h.p as Param | null }))];
+  const out: HeardReading[] = [];
+  bounds.forEach((b, i) => {
+    const end = i + 1 < bounds.length ? bounds[i + 1].at : Infinity;
+    const nums = scan.numbers.filter((n) => offsets[n.first] > b.at && offsets[n.first] < end);
+    const units = unitHits.filter((u) => u.at > b.at && u.at < end);
+    if (b.p === null && nums.length === 0) return;
+    out.push({ param: b.p, value: readSingleValue(nums, scan.clock && nums.length === 0), unit: units.length === 1 ? units[0].u : null });
+  });
+  return out;
+}
+
+export function detectUnit(text: string): Unit | null {
+  const norm = normalize(text);
+  const hits = UNITS.filter((u) => UNIT_WORDS[u].length && hasAny(norm, UNIT_WORDS[u]));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+export function detectParam(text: string): Param | null {
+  const norm = normalize(text);
+  const hits = PARAMS.filter((p) => hasAny(norm, PARAM_WORDS[p]));
+  return hits.length === 1 ? hits[0] : null;
+}
+
+// ---------- feed and duration ----------
+
+export function detectFeedKg(text: string): ValueRead {
+  const scan = scanNumbers(text);
+  return readSingleValue(scan.numbers, scan.clock);
+}
+
+export function mentionsKg(text: string): boolean {
+  return hasAny(normalize(text), KG_WORDS);
+}
+
+/** "since when" answer → days, when the words say it plainly. The farmer's own words are always kept too. */
+export function detectSinceDays(text: string): number | null {
+  const norm = normalize(text);
+  if (hasAny(norm, ["ఈ రోజు", "ఈరోజు", "ఇవాళ", "ఇవ్వాళ", "today", "ఉదయం నుంచి", "పొద్దున్నుంచి", "this morning"])) return 0;
+  if (hasAny(norm, ["మొన్న", "day before yesterday"])) return 2;
+  if (hasAny(norm, ["నిన్న", "yesterday"])) return 1;
+  const v = readSingleValue(scanNumbers(text).numbers);
+  if (v.kind !== "one" || !Number.isInteger(v.value)) return null;
+  if (hasAny(norm, ["వారం", "వారాలు", "week", "weeks"])) return v.value * 7;
+  if (hasAny(norm, ["రోజు", "రోజుల", "రోజులు", "రోజుల్నుంచి", "day", "days"])) return v.value;
+  return null;
+}
