@@ -68,8 +68,9 @@ by itself when the microphone is blocked or there is no speech recognition.)
 2. Answer: అవును (yes) → రెండు రోజుల నుంచి (since two days) → నిన్న 24 కేజీలు (24 kg yesterday) → అవును → కాదు (no, not tested)
    → **ఆక్సిజన్ 2.8** (oxygen 2.8) → mg/L → అవును → కాదు (no more readings)
 3. See the **urgent low-oxygen warning** with the MPEDA source, then say అవును to save.
-4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** (top of the screen, next to the
-   demo date), then the follow-up card: it says "yesterday" and accepts answers like బాగా తింటున్నాయి (eating well).
+4. Open **Technician summary** (share/copy). Back on Home, open **Demo tools (for testing)** at the bottom and tap
+   **Simulate next day** (the demo date is shown at the top), then the follow-up card: it says "yesterday" and accepts
+   answers like బాగా తింటున్నాయి (eating well).
 5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
 
 ## Screens
@@ -188,7 +189,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   asked, and pond, value, unit and time are confirmed. “రెండు ఎనిమిది” (“two eight”) is unclear, so the app asks again;
   2.8 is never stored as 28. Impossible values (pH above 14, DO 28, negatives) are rejected.
 - **Nothing is saved without a clear spoken yes** (or a tap). A one-syllable “హ” never confirms a save.
-- **After the call:** technician steps are saved as **“Technician said, not independently verified”**.
+- **After the call:** technician steps are saved as **“Farmer's recollection of the technician's advice, not verified”**.
   Medicine names, quantities and doses are kept in the farmer's exact words, flagged “confirm again with your
   technician”, and never become checklist steps.
 - Shown on every screen: **“Guidance is demonstrative until reviewed by a qualified expert.”**
@@ -198,7 +199,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **149 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **162 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
   persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
@@ -214,6 +215,9 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
 - Brave and Firefox cannot use browser recognition. The app says so in Telugu and English and offers the buttons;
   with a Sarvam key, listening goes through Sarvam instead (not yet tried in Brave).
+- On a phone the screen is kept on while the app listens or speaks (Screen Wake Lock, where the browser supports it).
+  If the phone's Telugu voice fails on a sentence, that sentence plays from the recorded clips and the next sentence
+  tries the phone's voice again; the voice label shows the reason.
 - Windows has no Telugu voice, so the app ships **158 pre-recorded Telugu clips** (generated once with Sarvam) and
   joins them to speak. Free text that has no clip, such as the farmer's own words read back, is spoken by Sarvam when
   a key is set, and otherwise shown but not spoken on a laptop. Android Chrome uses its own Telugu voice, whose
