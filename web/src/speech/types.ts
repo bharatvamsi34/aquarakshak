@@ -24,4 +24,6 @@ export interface Speaker {
   speak(lines: Line[]): Promise<void>;
   stop(): void;
   mode(): VoiceMode;
+  /** True if this speaker can say the whole line by itself (device voice, or every piece recorded). */
+  speaksFully?(l: Line): boolean;
 }

@@ -108,10 +108,11 @@ export class SarvamRecognizer implements Recognizer {
 }
 
 /**
- * Speaks whole lines with Sarvam through our server. On a failure (credits run out, rate limit,
- * Sarvam down, no network) it switches to the fallback: recorded clips, then the device voice. It tries
- * Sarvam again only after a short wait (retry.ts), not line by line, which would add a failed request
- * and a delay to every line.
+ * Sarvam speaking is the last resort: a line goes to Sarvam only when the device has no Telugu voice and
+ * the recorded clips cannot cover it (the farmer's own words read back, on a laptop). Everything else is
+ * spoken by the local speaker (device voice, then clips) with no server call and no credits.
+ * On a Sarvam failure (credits run out, rate limit, down, no network) the line falls back to whatever
+ * clips it has; Sarvam is tried again only after a short wait (retry.ts), not line by line.
  */
 export class SarvamSpeaker implements Speaker {
   private audio: HTMLAudioElement | null = null;
@@ -132,14 +133,20 @@ export class SarvamSpeaker implements Speaker {
     return this.gate.down;
   }
 
+  /** Most lines are spoken by the device voice or the clips; Sarvam only fills in the rest. */
   mode(): VoiceMode {
-    return this.gate.down ? this.fallback.mode() : "server";
+    return this.fallback.mode();
   }
 
   async speak(lines: Line[]): Promise<void> {
     this.cancelled = false;
     for (const l of lines) {
       if (this.cancelled) return;
+      // the device voice or the clips speak it in full: no server call, no credits
+      if (this.fallback.speaksFully?.(l) ?? false) {
+        await this.fallback.speak([l]);
+        continue;
+      }
       if (!this.gate.canTry()) {
         await this.fallback.speak([l]);
         continue;

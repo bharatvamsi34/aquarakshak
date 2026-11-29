@@ -10,7 +10,7 @@ import { Recorder } from "./screens/Recorder.tsx";
 import { Diary } from "./screens/Diary.tsx";
 import { Summary } from "./screens/Summary.tsx";
 import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
-import { LocalSpeaker, loadManifest } from "./speech/speaker.ts";
+import { LocalSpeaker, loadManifest, voicesReady } from "./speech/speaker.ts";
 import type { Recognizer, Speaker } from "./speech/types.ts";
 import { SarvamRecognizer, SarvamSpeaker } from "./speech/sarvam.ts";
 import { FallbackRecognizer } from "./speech/fallback.ts";
@@ -61,7 +61,13 @@ export function App() {
   const recognizer: Recognizer = useSarvam ? sarvamWithFallback : browserRecognizer;
   const [localSpeaker, setLocalSpeaker] = useState<LocalSpeaker | null>(null);
   useEffect(() => {
-    void loadManifest().then((m) => setLocalSpeaker(new LocalSpeaker(m)));
+    // Wait for the device's voices first: a phone with a Telugu voice speaks with it and never downloads
+    // the clips; a laptop without one preloads every clip now, so speech has no gaps.
+    void Promise.all([loadManifest(), voicesReady()]).then(([m]) => {
+      const local = new LocalSpeaker(m);
+      void local.preload();
+      setLocalSpeaker(local);
+    });
   }, []);
   const configLoaded = config !== null;
   useEffect(() => {

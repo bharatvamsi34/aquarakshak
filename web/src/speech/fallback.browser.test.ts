@@ -2,7 +2,7 @@
 // clips, without breaking. Sarvam, the network and audio playback are faked; no key or browser needed.
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { CLIPS, L, line, heardReading } from "../../../shared/speech/lines.ts";
+import { CLIPS, L, line, heardReading, techReadback } from "../../../shared/speech/lines.ts";
 import type { ListenResult, Recognizer } from "./types.ts";
 
 // ---- fake browser globals ----
@@ -50,40 +50,53 @@ beforeEach(() => {
   fetchCalls = 0;
 });
 
+// A line the clips cannot cover: the farmer's own words read back (After the call).
+const FARMER_WORDS = techReadback("ఏరేటర్ రాత్రంతా నడపండి");
+const OK_AUDIO = async () => new Response(new Uint8Array([0x49, 0x44, 0x33]), { status: 200, headers: { "content-type": "audio/mpeg" } });
+
+test("speaking: lines the clips cover never call Sarvam, even with a key", async () => {
+  fetchImpl = OK_AUDIO;
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest));
+  await s.speak([LOW_OXYGEN, TWO_POINT_EIGHT, line(L.qSave)]);
+  assert.equal(fetchCalls, 0, "no server call, no credits");
+  assert.deepEqual(played, [
+    "/audio/te/do_low.mp3",
+    "/audio/te/param_do.mp3", "/audio/te/n2.mp3", "/audio/te/point.mp3", "/audio/te/n8.mp3", "/audio/te/i_heard.mp3",
+    "/audio/te/q_save.mp3",
+  ]);
+  assert.equal(s.mode(), "clips");
+});
+
+test("speaking: the farmer's own words, which have no clip, are spoken by Sarvam", async () => {
+  fetchImpl = OK_AUDIO;
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest));
+  await s.speak([FARMER_WORDS]);
+  assert.equal(fetchCalls, 1);
+  assert.deepEqual(played, ["blob:sarvam-audio"]);
+  assert.equal(s.degraded, false);
+});
+
 for (const [name, impl] of [
   ["credits run out (402)", async () => new Response(JSON.stringify({ error: "Sarvam /text-to-speech failed (402 insufficient_quota_error)" }), { status: 402 })],
   ["rate limited (429)", async () => new Response("{}", { status: 429 })],
   ["Sarvam down (502)", async () => new Response("{}", { status: 502 })],
   ["network unreachable", async () => { throw new TypeError("Failed to fetch"); }],
 ] as Array<[string, () => Promise<Response>]>) {
-  test(`speaking: ${name} → recorded clips, and Sarvam is not retried line by line`, async () => {
+  test(`speaking: ${name} → the clips the line has, and Sarvam is not retried line by line`, async () => {
     fetchImpl = impl;
     let failed = 0;
     const s = new SarvamSpeaker(new LocalSpeaker(manifest), () => failed++);
-    await s.speak([LOW_OXYGEN, TWO_POINT_EIGHT]);
+    await s.speak([FARMER_WORDS, FARMER_WORDS]);
     assert.equal(fetchCalls, 1, "one failed request, then no more Sarvam calls");
     assert.equal(failed, 1);
     assert.equal(s.degraded, true);
-    assert.deepEqual(played, [
-      "/audio/te/do_low.mp3",
-      "/audio/te/param_do.mp3", "/audio/te/n2.mp3", "/audio/te/point.mp3", "/audio/te/n8.mp3", "/audio/te/i_heard.mp3",
-    ]);
-    assert.equal(s.mode(), "clips");
+    // the recorded pieces of the line still play: "you said" ... "correct?"
+    assert.deepEqual(played, ["/audio/te/you_said_to_me.mp3", "/audio/te/correct_q.mp3", "/audio/te/you_said_to_me.mp3", "/audio/te/correct_q.mp3"]);
     played.length = 0;
-    await s.speak([line(L.qSave)]);
-    assert.equal(fetchCalls, 1, "still no new Sarvam call");
-    assert.deepEqual(played, ["/audio/te/q_save.mp3"]);
+    await s.speak([LOW_OXYGEN]);
+    assert.deepEqual(played, ["/audio/te/do_low.mp3"], "fixed lines are unaffected");
   });
 }
-
-test("speaking: when Sarvam works, it speaks the whole line and no clips are used", async () => {
-  fetchImpl = async () => new Response(new Uint8Array([0x49, 0x44, 0x33]), { status: 200, headers: { "content-type": "audio/mpeg" } });
-  const s = new SarvamSpeaker(new LocalSpeaker(manifest));
-  await s.speak([LOW_OXYGEN]);
-  assert.deepEqual(played, ["blob:sarvam-audio"]);
-  assert.equal(s.degraded, false);
-  assert.equal(s.mode(), "server");
-});
 
 test("listening: Sarvam's server-side failures are reported as service failures", async () => {
   const r = new SarvamRecognizer();
@@ -144,20 +157,19 @@ test("speaking: after a failure Sarvam is retried after a short wait, and the ba
   let recovers = 0;
   const s = new SarvamSpeaker(new LocalSpeaker(manifest), () => fails++, { now: () => t, onRecover: () => recovers++ });
   fetchImpl = async () => new Response("{}", { status: 429 });
-  await s.speak([line(L.qSave)]);
+  await s.speak([FARMER_WORDS]);
   assert.equal(fetchCalls, 1);
   assert.equal(s.degraded, true);
   t += RETRY_FIRST_MS - 1;
-  await s.speak([line(L.qSave)]);
+  await s.speak([FARMER_WORDS]);
   assert.equal(fetchCalls, 1, "not retried inside the wait");
   t += 1;
   fetchImpl = async () => new Response(new Uint8Array([0x49, 0x44, 0x33]), { status: 200 });
   played.length = 0;
-  await s.speak([LOW_OXYGEN]);
+  await s.speak([FARMER_WORDS]);
   assert.equal(fetchCalls, 2, "retried once the wait is over");
   assert.deepEqual(played, ["blob:sarvam-audio"]);
   assert.equal(s.degraded, false);
-  assert.equal(s.mode(), "server");
   assert.deepEqual([fails, recovers], [1, 1]);
 });
 
@@ -165,19 +177,19 @@ test("speaking: failures in a row wait longer each time, up to 5 minutes", async
   let t = 0;
   fetchImpl = async () => new Response("{}", { status: 402 });
   const s = new SarvamSpeaker(new LocalSpeaker(manifest), undefined, { now: () => t });
-  await s.speak([line(L.qSave)]); // fails; wait 30 s
+  await s.speak([FARMER_WORDS]); // fails; wait 30 s
   t += RETRY_FIRST_MS;
-  await s.speak([line(L.qSave)]); // retried, fails; wait 60 s
+  await s.speak([FARMER_WORDS]); // retried, fails; wait 60 s
   assert.equal(fetchCalls, 2);
   t += RETRY_FIRST_MS;
-  await s.speak([line(L.qSave)]);
+  await s.speak([FARMER_WORDS]);
   assert.equal(fetchCalls, 2, "second wait is longer");
   t += RETRY_FIRST_MS;
-  await s.speak([line(L.qSave)]);
+  await s.speak([FARMER_WORDS]);
   assert.equal(fetchCalls, 3);
   for (let i = 0; i < 10; i++) {
     t += RETRY_MAX_MS;
-    await s.speak([line(L.qSave)]);
+    await s.speak([FARMER_WORDS]);
   }
   assert.equal(fetchCalls, 13, "never waits more than 5 minutes");
 });
