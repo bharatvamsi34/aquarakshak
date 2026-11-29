@@ -223,20 +223,50 @@ const LAST_CONCERN = clip("last_concern", "చివరి సమస్య");
 const YOU_SAID = clip("you_said", "మీరు చెప్పారు:");
 const YOU_SAID_ME = clip("you_said_to_me", "మీరు చెప్పింది:");
 
+// ---------- Whole-sentence clips ----------
+// The words around a number are recorded as one clip, so a sentence plays as at most three pieces
+// (words, number, words) instead of one clip per word. Numbers and dates stay separate pieces.
+
+const PONDS_WITH_CLIPS = Object.keys(POND_TE).map(Number);
+const confirmPondClip = (n: number) => clip(`confirm_pond_${n}`, `${POND_TE[n]} గురించేనా?`);
+const recallHeadClip = (n: number) => clip(`recall_head_${n}`, `${POND_TE[n]} రికార్డు:`);
+const whichPondClip = (count: number) =>
+  clip(`which_pond_${count}`, `ఏ చెరువు? ${PONDS_WITH_CLIPS.slice(0, count).map((n) => POND_TE[n]).join(" లేదా ")}?`);
+const readingHeadClip = (n: number, p: Param) => clip(`cr_head_${n}_${p}`, `${POND_TE[n]} ${PARAM_TE[p]}`);
+const readingTailClip = (u: Unit) =>
+  u === "pH" ? clip("cr_tail_none", "ఇప్పుడే కొలిచారు. సరేనా?") : clip(`cr_tail_${UNIT_CLIP[u].replace("unit_", "")}`, `${UNIT_TE[u]}. ఇప్పుడే కొలిచారు. సరేనా?`);
+const KG_CORRECT = clip("kg_correct", "కేజీలు. సరేనా?");
+
+// Register every sentence clip up front so the recorder and the clip generator list the complete set.
+for (const n of PONDS_WITH_CLIPS) {
+  confirmPondClip(n);
+  recallHeadClip(n);
+  (Object.keys(PARAM_TE) as Param[]).forEach((p) => readingHeadClip(n, p));
+}
+for (let c = 2; c <= PONDS_WITH_CLIPS.length; c++) whichPondClip(c);
+(Object.keys(UNIT_TE) as Unit[]).forEach((u) => readingTailClip(u));
+
+const hasPondClip = (p: PondName) => !!POND_TE[p.number];
+
 // ---------- Composed lines ----------
 
 export function confirmPond(p: PondName): Line {
-  return composed("confirm_pond", `Do you mean ${p.nameEn}?`, [pondPart(p), ABOUT]);
+  const parts = hasPondClip(p) ? [confirmPondClip(p.number)] : [pondPart(p), ABOUT];
+  return composed("confirm_pond", `Do you mean ${p.nameEn}?`, parts, `${join([pondPart(p)])} గురించేనా?`);
 }
 
 export function whichPond(ponds: PondName[]): Line {
+  const en = `Which pond? ${ponds.map((p) => p.nameEn).join(" or ")}?`;
+  // the usual farm: ponds 1..N, all with a name clip → one clip for the whole question
+  const standard = ponds.length >= 2 && ponds.length <= PONDS_WITH_CLIPS.length && ponds.every((p, i) => p.number === i + 1);
+  if (standard) return composed("which_pond", en, [whichPondClip(ponds.length)]);
   const parts: Part[] = [WHICH_POND];
   ponds.forEach((p, i) => {
     if (i > 0) parts.push(OR);
     parts.push(pondPart(p));
   });
   parts.push({ te: "?" });
-  return composed("which_pond", `Which pond? ${ponds.map((p) => p.nameEn).join(" or ")}?`, parts);
+  return composed("which_pond", en, parts);
 }
 
 export interface RecallData {
@@ -248,7 +278,7 @@ export interface RecallData {
 
 /** Reads back only what is recorded. Missing items are said to be missing, never filled in. */
 export function recall(d: RecallData, today: string): Line[] {
-  const head = composed("recall_head", `${d.pond.nameEn} record:`, [pondPart(d.pond), RECORD]);
+  const head = composed("recall_head", `${d.pond.nameEn} record:`, hasPondClip(d.pond) ? [recallHeadClip(d.pond.number)] : [pondPart(d.pond), RECORD], `${join([pondPart(d.pond)])} రికార్డు:`);
   const feed = d.lastFeed
     ? composed(
         "recall_feed",
@@ -277,7 +307,7 @@ export function recall(d: RecallData, today: string): Line[] {
 }
 
 export function confirmFeed(kg: number): Line {
-  return composed("confirm_feed", `${kg} kg. Correct?`, [...quantityParts(kg), KG, CORRECT_Q]);
+  return composed("confirm_feed", `${kg} kg. Correct?`, [...quantityParts(kg), KG_CORRECT]);
 }
 
 export function heardReading(param: Param | null, value: number): Line {
@@ -286,7 +316,9 @@ export function heardReading(param: Param | null, value: number): Line {
 }
 
 export function confirmReading(p: PondName, param: Param, value: number, unit: Unit, takenAt: string): Line {
-  const parts = [pondPart(p), paramPart(param), ...digitParts(value), ...unitParts(unit), MEASURED_NOW, CORRECT_Q];
+  const parts = hasPondClip(p)
+    ? [readingHeadClip(p.number, param), ...digitParts(value), readingTailClip(unit)]
+    : [pondPart(p), paramPart(param), ...digitParts(value), ...unitParts(unit), MEASURED_NOW, CORRECT_Q];
   return composed(
     "confirm_reading",
     `${p.nameEn}: ${PARAM_EN[param]} ${value} ${unitShow(unit)}, measured now (${timeEn(takenAt)}). Correct?`,
