@@ -95,6 +95,10 @@ All screens: [Docs/screenshots](Docs/screenshots/) · evidence per acceptance te
 
 The key is only ever read by the server. The browser never sees it.
 
+If Sarvam fails (credits run out, rate limit, service down), listening switches to Chrome's recognition and speaking
+to the recorded clips, and the badge says "Sarvam unavailable". Sarvam is tried again after 30 seconds, then after
+longer waits (up to 5 minutes) if it keeps failing; the badge clears when it works again.
+
 ## Environment variables
 
 All optional. See [.env.example](.env.example).
@@ -153,21 +157,25 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **59 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **112 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
-  persistence across restart, no-key behaviour, and the Sarvam proxy against a fake network.
+  persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
+- **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
+  a test (`shared/engine/fieldtest.test.ts` and the speech tests): Sarvam retried after a failure, Brave detected,
+  "2va cheruvulo" read as Pond 2, durations in English, the confirmed time saved, and short sounds like "aa" never a yes.
 
 ## Known limitations
 
 - Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
+- Brave and Firefox cannot use browser recognition. The app says so in Telugu and English and offers the buttons;
+  with a Sarvam key, listening goes through Sarvam instead (not yet tried in Brave).
 - Windows has no Telugu voice, so the app ships **121 pre-recorded Telugu clips** (generated once with Sarvam) and
   joins them to speak. Free text that has no clip, such as the farmer's own words read back, is shown but not spoken
   on a laptop. Android Chrome also has its own Telugu voice.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
 - One farm, no login, no multi-user sync. Dates use a demo clock (Simulate next day).
-- The Sarvam adapter is built from Sarvam's current docs and tested against a fake network, but not yet against
-  the live service.
+- The Sarvam adapter is tested against a fake network and was tested live on Android Chrome (29 Nov).
 - Uploading or transcribing the technician's call recording is out of scope (roadmap).
 
 ## Built by voice with Wispr Flow and Claude Code
