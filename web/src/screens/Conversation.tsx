@@ -92,6 +92,15 @@ export function Conversation(p: ConversationProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [typing, setTyping] = useState("");
   const [showType, setShowType] = useState(false);
+  // The device's voices can arrive after this screen opens (Android, right after a page load):
+  // show the voice actually in use, not the one guessed before they arrived.
+  const [, setVoicesTick] = useState(0);
+  useEffect(() => {
+    if (!("speechSynthesis" in window)) return;
+    const on = () => setVoicesTick((n) => n + 1);
+    speechSynthesis.addEventListener("voiceschanged", on);
+    return () => speechSynthesis.removeEventListener("voiceschanged", on);
+  }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

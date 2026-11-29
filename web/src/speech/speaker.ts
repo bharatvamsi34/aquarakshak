@@ -31,11 +31,14 @@ export function teluguVoice(): SpeechSynthesisVoice | null {
   return speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().replace("_", "-").startsWith("te")) ?? null;
 }
 
-/** Voices load asynchronously (Android especially): wait for them, at most `maxMs`. */
-export function voicesReady(maxMs = 1500): Promise<void> {
+/** Voices load asynchronously: on Android right after a page load the list is empty for a few seconds.
+ *  Wait for them, at most `maxMs`. Deciding before they arrive picked the clips on a phone that has a voice. */
+let voicesWait: Promise<void> | null = null;
+export function voicesReady(maxMs = 3000): Promise<void> {
   if (typeof window === "undefined" || !("speechSynthesis" in window)) return Promise.resolve();
   if (speechSynthesis.getVoices().length) return Promise.resolve();
-  return new Promise((resolve) => {
+  // waited once already on this page (a device with no voices at all): don't delay every sentence
+  return (voicesWait ??= new Promise((resolve) => {
     const done = () => {
       window.clearTimeout(t);
       speechSynthesis.removeEventListener?.("voiceschanged", done);
@@ -43,7 +46,12 @@ export function voicesReady(maxMs = 1500): Promise<void> {
     };
     const t = window.setTimeout(done, maxMs);
     speechSynthesis.addEventListener?.("voiceschanged", done);
-  });
+  }));
+}
+
+/** For tests: forget that the voices were waited for. */
+export function resetVoicesWait(): void {
+  voicesWait = null;
 }
 
 // ---------- silence trimming ----------
@@ -206,6 +214,11 @@ export class ClipPlayer {
 
 // ---------- the local speaker ----------
 
+/** How long to wait for the device's voices before deciding there is no Telugu voice. */
+export const VOICE_WAIT_MS = 3000;
+/** Errors that mean the Telugu voice cannot speak at all (not installed, engine broken). */
+const VOICE_BROKEN = ["language-unavailable", "voice-unavailable", "synthesis-unavailable", "synthesis-failed", "audio-hardware"];
+
 export class LocalSpeaker implements Speaker {
   private manifest: ClipManifest;
   private player: ClipPlayer;
@@ -240,9 +253,11 @@ export class LocalSpeaker implements Speaker {
     return this.voice() === null;
   }
 
-  /** Download and decode every clip now, so speech has no gaps. Only where clips are needed. */
-  preload(): Promise<void> {
-    if (!this.needsClips()) return Promise.resolve();
+  /** Download and decode every clip now, so speech has no gaps. Only where clips are needed: the voices
+   *  are awaited first, so a phone whose Telugu voice loads late does not download them. */
+  async preload(): Promise<void> {
+    await voicesReady(VOICE_WAIT_MS);
+    if (!this.needsClips()) return;
     return this.player.preload(Object.keys(this.manifest.clips).filter((id) => CLIPS.has(id)).map((id) => this.src(id)));
   }
 
@@ -277,13 +292,19 @@ export class LocalSpeaker implements Speaker {
 
   async speak(lines: Line[]): Promise<void> {
     this.cancelled = false;
+    // Right after a page load the voice list may still be empty: wait for it before choosing clips.
+    await voicesReady(VOICE_WAIT_MS);
     for (const l of lines) {
       if (this.cancelled) return;
       if (this.howFor(l) === "device") {
-        if (await this.say(l.parts.map((p) => p.te).join(" "))) continue;
-        // the voice failed: switch to clips for the rest of the session, starting with this line
-        this.voiceBroken = true;
-        void this.preload();
+        const r = await this.say(l.parts.map((p) => p.te).join(" "));
+        if (r === "ok") continue;
+        if (r === "broken") {
+          // the voice cannot speak at all: clips for the rest of the session, starting with this line
+          this.voiceBroken = true;
+          void this.preload();
+        }
+        // any other error (e.g. speech blocked before a tap): clips for this line only
         if (this.cancelled) return;
       }
       const ids = l.parts.map((p) => p.clip).filter((id): id is string => this.has(id));
@@ -297,27 +318,30 @@ export class LocalSpeaker implements Speaker {
     if (typeof window !== "undefined" && "speechSynthesis" in window) speechSynthesis.cancel();
   }
 
-  /** Speak with the device voice. False if the voice reported an error (nothing was spoken). */
-  private say(text: string): Promise<boolean> {
+  /** Speak with the device voice: ok, or an error for this line only, or the voice is broken for good. */
+  private say(text: string): Promise<"ok" | "failed" | "broken"> {
     const voice = this.voice();
-    if (!voice) return Promise.resolve(false);
+    if (!voice) return Promise.resolve("failed");
     return new Promise((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "te-IN";
       u.voice = voice;
       u.rate = 0.95;
       let finished = false;
-      const done = (ok: boolean) => {
+      const done = (r: "ok" | "failed" | "broken") => {
         if (finished) return;
         finished = true;
         window.clearTimeout(guard);
-        resolve(ok);
+        resolve(r);
       };
       // Chrome sometimes never fires onend: don't hang the conversation.
-      const guard = window.setTimeout(() => done(true), 1500 + text.length * 120);
-      u.onend = () => done(true);
-      // "interrupted"/"canceled" is our own stop(), not a broken voice
-      u.onerror = (e) => done(this.cancelled || e.error === "interrupted" || e.error === "canceled");
+      const guard = window.setTimeout(() => done("ok"), 1500 + text.length * 120);
+      u.onend = () => done("ok");
+      u.onerror = (e) => {
+        // "interrupted"/"canceled" is our own stop()
+        if (this.cancelled || e.error === "interrupted" || e.error === "canceled") return done("ok");
+        done(VOICE_BROKEN.includes(e.error) ? "broken" : "failed");
+      };
       speechSynthesis.speak(u);
     });
   }

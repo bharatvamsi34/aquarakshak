@@ -5,7 +5,13 @@ import { CLIPS, L, line, confirmReading, confirmPond, whichPond, confirmFeed, re
 
 // ---- fake speech synthesis ----
 const spoken: string[] = [];
-const synth = { voices: [] as Array<{ lang: string; name: string }>, fail: false };
+const synth = { voices: [] as Array<{ lang: string; name: string }>, fail: false as false | string };
+const voiceListeners = new Set<() => void>();
+/** The device's voices finish loading (Android: a few seconds after a page load). */
+const voicesArrive = (voices: Array<{ lang: string; name: string }>) => {
+  synth.voices = voices;
+  for (const l of [...voiceListeners]) l();
+};
 class FakeUtterance {
   text: string;
   lang = "";
@@ -24,11 +30,11 @@ g.speechSynthesis = {
   getVoices: () => synth.voices,
   speak(u: FakeUtterance) {
     spoken.push(u.text);
-    queueMicrotask(() => (synth.fail ? u.onerror?.({ error: "synthesis-failed" }) : u.onend?.()));
+    queueMicrotask(() => (synth.fail ? u.onerror?.({ error: synth.fail }) : u.onend?.()));
   },
   cancel() {},
-  addEventListener() {},
-  removeEventListener() {},
+  addEventListener(_t: string, l: () => void) { voiceListeners.add(l); },
+  removeEventListener(_t: string, l: () => void) { voiceListeners.delete(l); },
 };
 
 // ---- fake Web Audio: every clip is 0.1 s silence, 0.3 s speech, 0.1 s silence at 1 kHz ----
@@ -86,7 +92,7 @@ g.fetch = async (url: string) => {
   return new Response(new TextEncoder().encode(url));
 };
 
-const { LocalSpeaker, ClipPlayer, trimBounds, KEEP_MS, PIECE_GAP_S } = await import("./speaker.ts");
+const { LocalSpeaker, ClipPlayer, trimBounds, KEEP_MS, PIECE_GAP_S, resetVoicesWait } = await import("./speaker.ts");
 
 const manifest = { clips: Object.fromEntries([...CLIPS.keys()].map((id) => [id, `${id}.mp3`])) };
 const P2 = { number: 2, nameTe: "రెండో చెరువు (పడమర)", nameEn: "Pond 2 West" };
@@ -102,6 +108,7 @@ beforeEach(() => {
   fetched.length = 0;
   synth.voices = [];
   synth.fail = false;
+  resetVoicesWait();
 });
 
 // ---- 1. the device voice first ----
@@ -119,7 +126,7 @@ test("with a Telugu voice, the whole sentence is one utterance, and no clip is p
 
 test("if the Telugu voice fails to speak, that line and the rest use the clips", async () => {
   synth.voices = [{ lang: "te-IN", name: "Telugu" }];
-  synth.fail = true;
+  synth.fail = "synthesis-failed";
   const s = new LocalSpeaker(manifest);
   const p = s.speak([line(L.qSave)]);
   await flush();
@@ -133,6 +140,7 @@ test("if the Telugu voice fails to speak, that line and the rest use the clips",
 // ---- 2. clips only without a Telugu voice ----
 
 test("without a Telugu voice, the clips speak; all of them are preloaded once at start", async () => {
+  synth.voices = [{ lang: "en-US", name: "English" }]; // Windows: voices, but none Telugu
   const s = new LocalSpeaker(manifest);
   assert.equal(s.mode(), "clips");
   await s.preload();
@@ -203,4 +211,52 @@ test("only lines with the farmer's own words cannot be spoken by the clips", () 
   assert.equal(s.speaksFully(techReadback("ఏరేటర్ రాత్రంతా నడపండి")), false);
   synth.voices = [{ lang: "te-IN", name: "Telugu" }];
   assert.equal(s.speaksFully(techReadback("ఏరేటర్ రాత్రంతా నడపండి")), true, "the device voice reads anything");
+});
+
+// ---- live test 29 Nov: the follow-up, opened right after a page load, used the clips on a phone with a voice ----
+
+test("right after a page load, the speaker waits for the voices and uses the device voice, not the clips", async () => {
+  synth.voices = []; // the list is still empty after the page load
+  const s = new LocalSpeaker(manifest);
+  const pre = s.preload();
+  const p = s.speak([line(L.qFuFeeding)]);
+  await new Promise((r) => setTimeout(r, 30));
+  voicesArrive([{ lang: "en-IN", name: "English" }, { lang: "te-IN", name: "Telugu" }]);
+  await Promise.all([p, pre]);
+  assert.deepEqual(spoken, [line(L.qFuFeeding).te]);
+  assert.equal(started.length, 0, "no clip played");
+  assert.equal(fetched.length, 0, "no clip downloaded");
+  assert.equal(s.mode(), "device", "the screen label says device voice");
+});
+
+test("speech blocked once (e.g. before a tap) uses clips for that line only; the device voice stays", async () => {
+  synth.voices = [{ lang: "te-IN", name: "Telugu" }];
+  synth.fail = "not-allowed";
+  const s = new LocalSpeaker(manifest);
+  const p = s.speak([line(L.qSave)]);
+  await flush();
+  lastNode?.onended?.();
+  await p;
+  assert.equal(started.at(-1)?.src, "/audio/te/q_save.mp3");
+  synth.fail = false;
+  await s.speak([line(L.qFuFeeding)]);
+  assert.equal(spoken.at(-1), line(L.qFuFeeding).te);
+  assert.equal(s.mode(), "device");
+});
+
+test("a device with no voices at all is not delayed on every sentence", async () => {
+  synth.voices = [];
+  const s = new LocalSpeaker(manifest);
+  const t0 = Date.now();
+  const p1 = s.speak([line(L.qSave)]);
+  await new Promise((r) => setTimeout(r, 3100));
+  lastNode?.onended?.();
+  await p1;
+  const t1 = Date.now();
+  const p2 = s.speak([line(L.qSave)]);
+  await flush();
+  lastNode?.onended?.();
+  await p2;
+  assert.ok(Date.now() - t1 < 500, "second sentence starts at once");
+  assert.ok(t1 - t0 >= 3000);
 });
