@@ -1,14 +1,17 @@
 import type { AppConfig } from "../../../shared/types.ts";
 
-export function ProviderBadges({ config }: { config: AppConfig | null }) {
+export function ProviderBadges({ config, sarvamDown = false }: { config: AppConfig | null; sarvamDown?: boolean }) {
   if (!config) return null;
   return (
     <div className="badges" aria-label="Speech provider">
-      {config.speechProvider === "sarvam" ? (
-        <span className="badge badge-on">Sarvam</span>
-      ) : (
-        <span className="badge badge-on">Browser speech</span>
+      {config.speechProvider === "sarvam" && !sarvamDown && <span className="badge badge-on">Sarvam</span>}
+      {config.speechProvider === "sarvam" && sarvamDown && (
+        <>
+          <span className="badge badge-off">Sarvam unavailable</span>
+          <span className="badge badge-on">Browser speech</span>
+        </>
       )}
+      {config.speechProvider !== "sarvam" && <span className="badge badge-on">Browser speech</span>}
       {!config.sarvamKeySet && <span className="badge badge-off">Sarvam: key not set</span>}
     </div>
   );

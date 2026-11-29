@@ -13,6 +13,7 @@ import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
 import { LocalSpeaker, loadManifest } from "./speech/speaker.ts";
 import type { Recognizer, Speaker } from "./speech/types.ts";
 import { SarvamRecognizer, SarvamSpeaker } from "./speech/sarvam.ts";
+import { FallbackRecognizer } from "./speech/fallback.ts";
 
 type Screen =
   | { name: "home" }
@@ -45,18 +46,22 @@ export function App() {
   const [speaker, setSpeaker] = useState<Speaker | null>(null);
 
   // Speech provider: Sarvam through our server when the server has a key, otherwise the browser.
+  // If Sarvam fails (credits run out, rate limit, service down), listening switches to browser speech and
+  // speaking to the recorded clips / device voice, for the rest of the session. The badge says so.
+  const [sarvamDown, setSarvamDown] = useState(false);
   const browserRecognizer = useMemo(() => new BrowserRecognizer(), []);
-  const sarvamRecognizer = useMemo(() => new SarvamRecognizer(), []);
+  const sarvamWithFallback = useMemo(() => new FallbackRecognizer(new SarvamRecognizer(), browserRecognizer, () => setSarvamDown(true)), [browserRecognizer]);
   const useSarvam = config?.speechProvider === "sarvam";
-  const recognizer: Recognizer = useSarvam && sarvamRecognizer.available() ? sarvamRecognizer : browserRecognizer;
+  const recognizer: Recognizer = useSarvam ? sarvamWithFallback : browserRecognizer;
   const [localSpeaker, setLocalSpeaker] = useState<LocalSpeaker | null>(null);
   useEffect(() => {
     void loadManifest().then((m) => setLocalSpeaker(new LocalSpeaker(m)));
   }, []);
+  const configLoaded = config !== null;
   useEffect(() => {
-    if (!localSpeaker || !config) return;
-    setSpeaker(useSarvam ? new SarvamSpeaker(localSpeaker) : localSpeaker);
-  }, [localSpeaker, config, useSarvam]);
+    if (!localSpeaker || !configLoaded) return;
+    setSpeaker(useSarvam ? new SarvamSpeaker(localSpeaker, () => setSarvamDown(true)) : localSpeaker);
+  }, [localSpeaker, configLoaded, useSarvam]);
 
   const refresh = useCallback(async () => {
     try {
@@ -117,7 +122,7 @@ export function App() {
           <span className="brand-te" lang="te">ఆక్వా రక్షక్</span>
           <span className="brand-en">AquaRakshak</span>
         </button>
-        <ProviderBadges config={config} />
+        <ProviderBadges config={config} sarvamDown={sarvamDown} />
       </header>
 
       <div className="sample-banner" role="note">

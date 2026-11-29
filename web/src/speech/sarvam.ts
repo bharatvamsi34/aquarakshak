@@ -3,7 +3,6 @@
 
 import type { Line } from "../../../shared/speech/lines.ts";
 import type { ListenResult, Recognizer, Speaker, VoiceMode } from "./types.ts";
-import type { LocalSpeaker } from "./speaker.ts";
 
 const MAX_MS = 25_000; // Sarvam REST accepts up to 30 s
 const SILENCE_MS = 1500;
@@ -38,19 +37,25 @@ export class SarvamRecognizer implements Recognizer {
       if (this.discard) return { ok: false, reason: "aborted" };
       if (!blob) return { ok: false, reason: "no_speech" };
       onInterim?.("…");
-      let res: Response;
-      try {
-        res = await fetch("/api/speech/stt", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
-      } catch {
-        return { ok: false, reason: navigator.onLine ? "network" : "offline" };
-      }
-      if (!res.ok) return { ok: false, reason: "network", detail: `server ${res.status}` };
-      const { text } = (await res.json()) as { text: string };
-      return text ? { ok: true, text } : { ok: false, reason: "no_speech" };
+      return await this.transcribe(blob);
     } finally {
       this.inFlight = false;
       this.rec = null;
     }
+  }
+
+  /** Send recorded audio to our server, which calls Sarvam. Any server-side failure (no credits 402,
+   *  rate limit 429, Sarvam down 502/503) is a "network" failure: the caller can switch to browser speech. */
+  async transcribe(blob: Blob): Promise<ListenResult> {
+    let res: Response;
+    try {
+      res = await fetch("/api/speech/stt", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+    } catch {
+      return { ok: false, reason: navigator.onLine ? "network" : "offline" };
+    }
+    if (!res.ok) return { ok: false, reason: "network", detail: `server ${res.status}` };
+    const { text } = (await res.json()) as { text: string };
+    return text ? { ok: true, text } : { ok: false, reason: "no_speech" };
   }
 
   /** Record until ~1.5 s of silence after speech, a tap on stop, or the time limit. Null if nothing was said. */
@@ -101,15 +106,25 @@ export class SarvamRecognizer implements Recognizer {
   }
 }
 
-/** Speaks whole lines with Sarvam through our server; falls back to clips / device voice if that fails. */
+/**
+ * Speaks whole lines with Sarvam through our server. On the first failure (credits run out, rate limit,
+ * Sarvam down, no network) it switches for good to the fallback: recorded clips, then the device voice.
+ * It does not keep retrying Sarvam line by line, which would add a failed request and a delay to every line.
+ */
 export class SarvamSpeaker implements Speaker {
   private audio: HTMLAudioElement | null = null;
   private cancelled = false;
-  private fallback: LocalSpeaker;
+  private fallback: Speaker;
   private failed = false;
+  private onFail?: () => void;
 
-  constructor(fallback: LocalSpeaker) {
+  constructor(fallback: Speaker, onFail?: () => void) {
     this.fallback = fallback;
+    this.onFail = onFail;
+  }
+
+  get degraded(): boolean {
+    return this.failed;
   }
 
   mode(): VoiceMode {
@@ -120,6 +135,10 @@ export class SarvamSpeaker implements Speaker {
     this.cancelled = false;
     for (const l of lines) {
       if (this.cancelled) return;
+      if (this.failed) {
+        await this.fallback.speak([l]);
+        continue;
+      }
       const text = l.parts.map((p) => p.te).join(" ");
       try {
         const res = await fetch("/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }) });
@@ -129,6 +148,7 @@ export class SarvamSpeaker implements Speaker {
         URL.revokeObjectURL(url);
       } catch {
         this.failed = true;
+        this.onFail?.();
         await this.fallback.speak([l]);
       }
     }

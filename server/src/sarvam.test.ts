@@ -86,3 +86,34 @@ test("Sarvam failure is reported as a clear error without upstream details", asy
     assert.ok(!body.error.includes("secret detail"));
   });
 });
+
+test("credits run out (402) and Sarvam unreachable: clear errors, and the app keeps working", async () => {
+  const cases: Array<[typeof fetch, number]> = [
+    [async () => new Response(JSON.stringify({ error: { code: "insufficient_quota_error" } }), { status: 402 }), 402],
+    [async () => { throw new TypeError("getaddrinfo ENOTFOUND api.sarvam.ai"); }, 502],
+    [async () => new Response("<html>bad gateway</html>", { status: 503 }), 502],
+  ];
+  for (const [fake, want] of cases) {
+    await withApp(FAKE_KEY, fake, async (base) => {
+      const tts = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+      assert.equal(tts.status, want);
+      const stt = await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+      assert.equal(stt.status, want);
+      // everything else still works
+      assert.equal((await fetch(base + "/health")).status, 200);
+      assert.equal((await fetch(base + "/api/ponds")).status, 200);
+    });
+  }
+});
+
+test("an MP3 sent for listening is uploaded to Sarvam as .mp3", async () => {
+  let fileName = "";
+  const fake: typeof fetch = async (_url, init) => {
+    fileName = ((init?.body as FormData).get("file") as File).name;
+    return new Response(JSON.stringify({ transcript: "x" }), { status: 200 });
+  };
+  await withApp(FAKE_KEY, fake, async (base) => {
+    await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+    assert.equal(fileName, "speech.mp3");
+  });
+});

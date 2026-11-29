@@ -53,3 +53,17 @@ test("without --recorder there is no upload endpoint", async () => {
     assert.equal(res.status, 404);
   });
 });
+
+test("the shipped clip set matches the app exactly: every clip id recorded, nothing extra, every file present", async () => {
+  const { readFileSync, existsSync, readdirSync } = await import("node:fs");
+  const dir = join(import.meta.dirname, "..", "..", "web", "public", "audio", "te");
+  const clips = (JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { clips: Record<string, string> }).clips;
+  if (Object.keys(clips).length === 0) return; // no clips shipped yet: the app falls back to the device voice
+  assert.deepEqual(Object.keys(clips).sort(), [...CLIPS.keys()].sort(), "manifest lists exactly the app's clip ids");
+  for (const [id, file] of Object.entries(clips)) {
+    assert.ok(existsSync(join(dir, file)), `${id}: ${file} missing`);
+    const head = readFileSync(join(dir, file)).subarray(0, 3);
+    assert.ok(head.toString("latin1") === "ID3" || (head[0] === 0xff && (head[1] & 0xe0) === 0xe0) || file.endsWith(".webm"), `${file} is not audio`);
+  }
+  assert.equal(readdirSync(dir).filter((f) => f !== "manifest.json").length, Object.keys(clips).length, "no stray files");
+});

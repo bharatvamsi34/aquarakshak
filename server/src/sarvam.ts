@@ -50,7 +50,8 @@ async function call(o: SarvamOptions, path: string, init: RequestInit): Promise<
 export async function sarvamStt(o: SarvamOptions, audio: Buffer, contentType: string): Promise<string> {
   const form = new FormData();
   const type = contentType.split(";")[0].trim() || "audio/webm";
-  const ext = type.split("/")[1]?.replace("x-", "") || "webm";
+  const EXT: Record<string, string> = { "audio/mpeg": "mp3", "audio/mp3": "mp3", "audio/x-m4a": "m4a", "audio/mp4": "m4a", "audio/x-wav": "wav", "audio/wave": "wav" };
+  const ext = EXT[type] ?? (type.split("/")[1]?.replace("x-", "") || "webm");
   form.append("file", new Blob([new Uint8Array(audio)], { type }), `speech.${ext}`);
   form.append("model", o.sttModel ?? "saaras:v4");
   form.append("mode", "transcribe");
