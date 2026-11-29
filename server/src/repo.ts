@@ -1,4 +1,5 @@
-// Read/write helpers. Every query is scoped to one pond_id, so ponds never see each other's records.
+// Read helpers. Every query is scoped to one visitor (v) and one pond, so neither visitors nor ponds
+// ever see each other's records. A record id from another visitor is "not found".
 
 import type { Db } from "./db.ts";
 import { daysBetween } from "./clock.ts";
@@ -48,69 +49,69 @@ export const toConcern = (r: Row): Concern => ({
   isSample: r.is_sample === 1,
 });
 
-export function getPond(db: Db, id: string, today: string): Pond | null {
-  const r = db.prepare("SELECT * FROM ponds WHERE id = ?").get(id) as Row | undefined;
+export function getPond(db: Db, v: string, id: string, today: string): Pond | null {
+  const r = db.prepare("SELECT * FROM ponds WHERE visitor_id = ? AND id = ?").get(v, id) as Row | undefined;
   return r ? toPond(r, today) : null;
 }
 
-export function lastReading(db: Db, pondId: string, param: string): Reading | null {
-  const r = db.prepare("SELECT * FROM readings WHERE pond_id = ? AND param = ? ORDER BY taken_at DESC, id DESC LIMIT 1").get(pondId, param) as Row | undefined;
+export function lastReading(db: Db, v: string, pondId: string, param: string): Reading | null {
+  const r = db.prepare("SELECT * FROM readings WHERE visitor_id = ? AND pond_id = ? AND param = ? ORDER BY taken_at DESC, id DESC LIMIT 1").get(v, pondId, param) as Row | undefined;
   return r ? toReading(r) : null;
 }
 
-export function lastFeed(db: Db, pondId: string): FeedLog | null {
-  const r = db.prepare("SELECT * FROM feed_logs WHERE pond_id = ? ORDER BY date DESC, id DESC LIMIT 1").get(pondId) as Row | undefined;
+export function lastFeed(db: Db, v: string, pondId: string): FeedLog | null {
+  const r = db.prepare("SELECT * FROM feed_logs WHERE visitor_id = ? AND pond_id = ? ORDER BY date DESC, id DESC LIMIT 1").get(v, pondId) as Row | undefined;
   return r ? toFeed(r) : null;
 }
 
-export function lastConcern(db: Db, pondId: string): Concern | null {
-  const r = db.prepare("SELECT * FROM concerns WHERE pond_id = ? ORDER BY opened_at DESC, id DESC LIMIT 1").get(pondId) as Row | undefined;
+export function lastConcern(db: Db, v: string, pondId: string): Concern | null {
+  const r = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ? ORDER BY opened_at DESC, id DESC LIMIT 1").get(v, pondId) as Row | undefined;
   return r ? toConcern(r) : null;
 }
 
-export function overview(db: Db, pond: Pond): PondOverview {
-  const open = db.prepare("SELECT COUNT(*) AS n FROM concerns WHERE pond_id = ? AND status = 'open'").get(pond.id) as { n: number };
+export function overview(db: Db, v: string, pond: Pond): PondOverview {
+  const open = db.prepare("SELECT COUNT(*) AS n FROM concerns WHERE visitor_id = ? AND pond_id = ? AND status = 'open'").get(v, pond.id) as { n: number };
   return {
     ...pond,
-    lastDo: lastReading(db, pond.id, "do"),
-    lastFeed: lastFeed(db, pond.id),
-    lastConcern: lastConcern(db, pond.id),
+    lastDo: lastReading(db, v, pond.id, "do"),
+    lastFeed: lastFeed(db, v, pond.id),
+    lastConcern: lastConcern(db, v, pond.id),
     openConcerns: Number(open.n),
   };
 }
 
-export function listPonds(db: Db, today: string): PondOverview[] {
-  const rows = db.prepare("SELECT * FROM ponds ORDER BY number").all() as Row[];
-  return rows.map((r) => overview(db, toPond(r, today)));
+export function listPonds(db: Db, v: string, today: string): PondOverview[] {
+  const rows = db.prepare("SELECT * FROM ponds WHERE visitor_id = ? ORDER BY number").all(v) as Row[];
+  return rows.map((r) => overview(db, v, toPond(r, today)));
 }
 
-export function openConcerns(db: Db): Concern[] {
-  const rows = db.prepare("SELECT * FROM concerns WHERE status = 'open' ORDER BY opened_at").all() as Row[];
+export function openConcerns(db: Db, v: string): Concern[] {
+  const rows = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND status = 'open' ORDER BY opened_at").all(v) as Row[];
   return rows.map(toConcern);
 }
 
-export function getConcern(db: Db, id: number): Concern | null {
-  const r = db.prepare("SELECT * FROM concerns WHERE id = ?").get(id) as Row | undefined;
+export function getConcern(db: Db, v: string, id: number): Concern | null {
+  const r = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND id = ?").get(v, id) as Row | undefined;
   return r ? toConcern(r) : null;
 }
 
-export function readingsFor(db: Db, pondId: string, limit = 50): Reading[] {
-  return (db.prepare("SELECT * FROM readings WHERE pond_id = ? ORDER BY taken_at DESC, id DESC LIMIT ?").all(pondId, limit) as Row[]).map(toReading);
+export function readingsFor(db: Db, v: string, pondId: string, limit = 50): Reading[] {
+  return (db.prepare("SELECT * FROM readings WHERE visitor_id = ? AND pond_id = ? ORDER BY taken_at DESC, id DESC LIMIT ?").all(v, pondId, limit) as Row[]).map(toReading);
 }
 
 /** All records of one pond, newest first, for the pond diary. */
-export function diaryFor(db: Db, pondId: string): DiaryItem[] {
+export function diaryFor(db: Db, v: string, pondId: string): DiaryItem[] {
   const items: DiaryItem[] = [];
-  for (const f of (db.prepare("SELECT * FROM feed_logs WHERE pond_id = ?").all(pondId) as Row[]).map(toFeed)) {
+  for (const f of (db.prepare("SELECT * FROM feed_logs WHERE visitor_id = ? AND pond_id = ?").all(v, pondId) as Row[]).map(toFeed)) {
     items.push({ at: f.date + "T12:00:00.000Z", kind: "feed", pondId, isSample: f.isSample, data: { date: f.date, qtyKg: f.qtyKg } });
   }
-  for (const r of (db.prepare("SELECT * FROM readings WHERE pond_id = ?").all(pondId) as Row[]).map(toReading)) {
+  for (const r of (db.prepare("SELECT * FROM readings WHERE visitor_id = ? AND pond_id = ?").all(v, pondId) as Row[]).map(toReading)) {
     items.push({ at: r.takenAt, kind: "reading", pondId, isSample: r.isSample, data: { param: r.param, value: r.value, unit: r.unit, source: r.source } });
   }
-  for (const c of (db.prepare("SELECT * FROM concerns WHERE pond_id = ?").all(pondId) as Row[]).map(toConcern)) {
+  for (const c of (db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ?").all(v, pondId) as Row[]).map(toConcern)) {
     items.push({ at: c.openedAt, kind: "concern", pondId, isSample: c.isSample, data: { ...c } });
   }
-  for (const d of db.prepare("SELECT * FROM diary WHERE pond_id = ?").all(pondId) as Row[]) {
+  for (const d of db.prepare("SELECT * FROM diary WHERE visitor_id = ? AND pond_id = ?").all(v, pondId) as Row[]) {
     items.push({
       at: String(d.at),
       kind: d.kind as DiaryItem["kind"],
@@ -119,7 +120,7 @@ export function diaryFor(db: Db, pondId: string): DiaryItem[] {
       data: { id: Number(d.id), concernId: d.concern_id == null ? null : Number(d.concern_id), ...(JSON.parse(String(d.payload)) as Row) },
     });
   }
-  for (const t of db.prepare("SELECT * FROM tech_steps WHERE pond_id = ?").all(pondId) as Row[]) {
+  for (const t of db.prepare("SELECT * FROM tech_steps WHERE visitor_id = ? AND pond_id = ?").all(v, pondId) as Row[]) {
     items.push({
       at: String(t.at),
       kind: "technician",

@@ -2,9 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "./db.ts";
-import { getMeta, setMeta } from "./db.ts";
-import { Clock } from "./clock.ts";
-import { seedSample } from "./seed.ts";
+import { ensureVisitor, nextDay, parseVisitorId, purgeIdleVisitors, resetVisitor, VISITOR_HEADER, type Visitor } from "./visitors.ts";
 import type { ServerConfig } from "./config.ts";
 import * as repo from "./repo.ts";
 import { HttpError } from "./errors.ts";
@@ -26,18 +24,44 @@ export interface AppDeps {
 
 export { HttpError };
 
+/** How often idle visitors are looked for. */
+const PURGE_EVERY_MS = 60 * 60_000;
+
 export function createApp(deps: AppDeps) {
   const { db, config, realNow = Date.now } = deps;
-  const clock = new Clock(Number(getMeta(db, "day_offset") ?? 0), realNow);
-  const pondCount = db.prepare("SELECT COUNT(*) AS n FROM ponds").get() as { n: number };
-  if (Number(pondCount.n) === 0) seedSample(db, clock.today());
+  // Visitors idle for 7 days are deleted with all their data: at start, then every hour.
+  purgeIdleVisitors(db, realNow());
+  const purgeTimer = setInterval(() => purgeIdleVisitors(db, realNow()), PURGE_EVERY_MS);
+  purgeTimer.unref?.();
 
   const app = express();
   app.disable("x-powered-by");
   app.use(express.json({ limit: "100kb" }));
 
-  const pondOr404 = (id: string) => {
-    const pond = repo.getPond(db, id, clock.today());
+  // Every API request carries the browser's anonymous visitor id. It scopes everything: ponds, diary,
+  // readings, follow-ups, technician steps and summaries, Reset demo and the demo clock.
+  // Not needed for the clip list and the local-only recorder, which hold no farm data.
+  app.use("/api", (req, res, next) => {
+    if (req.path === "/clips" || req.path.startsWith("/dev/")) return next();
+    try {
+      res.locals.visitor = ensureVisitor(db, parseVisitorId(req.get(VISITOR_HEADER)), realNow);
+    } catch (err) {
+      // drain the body before answering, or the client may see a reset connection instead of the 400
+      let sent = false;
+      const fail = () => {
+        if (!sent) (sent = true), next(err);
+      };
+      req.resume();
+      req.on("end", fail);
+      if (req.readableEnded) fail();
+      return;
+    }
+    next();
+  });
+  const visitorOf = (res: Response): Visitor => res.locals.visitor as Visitor;
+
+  const pondOr404 = (v: Visitor, id: string) => {
+    const pond = repo.getPond(db, v.id, id, v.clock.today());
     if (!pond) throw new HttpError(404, "pond not found");
     return pond;
   };
@@ -48,81 +72,91 @@ export function createApp(deps: AppDeps) {
   });
 
   app.get("/api/config", (_req, res) => {
+    const v = visitorOf(res);
     const body: AppConfig = {
       speechProvider: config.speechProvider,
       sarvamKeySet: Boolean(config.sarvamApiKey),
-      today: clock.today(),
-      dayOffset: clock.offsetDays,
+      today: v.clock.today(),
+      dayOffset: v.clock.offsetDays,
     };
     res.json(body);
   });
 
   app.get("/api/ponds", (_req, res) => {
-    res.json(repo.listPonds(db, clock.today()));
+    const v = visitorOf(res);
+    res.json(repo.listPonds(db, v.id, v.clock.today()));
   });
 
   app.get("/api/ponds/:id", (req, res) => {
-    res.json(repo.overview(db, pondOr404(req.params.id)));
+    const v = visitorOf(res);
+    res.json(repo.overview(db, v.id, pondOr404(v, req.params.id)));
   });
 
   app.get("/api/ponds/:id/diary", (req, res) => {
-    const pond = pondOr404(req.params.id);
-    res.json({ pond, items: repo.diaryFor(db, pond.id) });
+    const v = visitorOf(res);
+    const pond = pondOr404(v, req.params.id);
+    res.json({ pond, items: repo.diaryFor(db, v.id, pond.id) });
   });
 
   app.get("/api/ponds/:id/technician-summary", (req, res) => {
-    const pond = pondOr404(req.params.id);
+    const v = visitorOf(res);
+    const pond = pondOr404(v, req.params.id);
     const diaryId = req.query.session ? Number(req.query.session) : null;
     if (diaryId !== null && !Number.isInteger(diaryId)) throw new HttpError(400, "bad session id");
-    res.json(technicianSummary(db, clock, pond.id, diaryId));
+    res.json(technicianSummary(db, v.id, v.clock, pond.id, diaryId));
   });
 
   app.get("/api/followups", (_req, res) => {
-    res.json(repo.openConcerns(db));
+    res.json(repo.openConcerns(db, visitorOf(res).id));
   });
 
   app.post("/api/ponds/:id/sessions", (req, res) => {
-    const pond = pondOr404(req.params.id);
-    const payload = sessionFrom(req.body, pond.id, clock.nowMs());
-    res.status(201).json(saveSession(db, clock, payload));
+    const v = visitorOf(res);
+    const pond = pondOr404(v, req.params.id);
+    const payload = sessionFrom(req.body, pond.id, v.clock.nowMs());
+    res.status(201).json(saveSession(db, v.id, v.clock, payload));
   });
 
   app.post("/api/concerns/:id/followups", (req, res) => {
+    const v = visitorOf(res);
     const id = Number(req.params.id);
     if (!Number.isInteger(id)) throw new HttpError(400, "bad concern id");
-    const payload = followupFrom(req.body, id, clock.nowMs());
-    res.status(201).json(saveFollowup(db, clock, payload));
+    const payload = followupFrom(req.body, id, v.clock.nowMs());
+    res.status(201).json(saveFollowup(db, v.id, v.clock, payload));
   });
 
   app.get("/api/ponds/:id/tech-steps", (req, res) => {
-    res.json(techSteps(db, pondOr404(req.params.id).id));
+    const v = visitorOf(res);
+    res.json(techSteps(db, v.id, pondOr404(v, req.params.id).id));
   });
 
   app.post("/api/ponds/:id/tech-steps", (req, res) => {
-    const pond = pondOr404(req.params.id);
+    const v = visitorOf(res);
+    const pond = pondOr404(v, req.params.id);
     const text = (req.body as { text?: unknown })?.text;
     if (typeof text !== "string") throw new HttpError(400, "text is required");
-    res.status(201).json(saveTechStep(db, clock, pond.id, text));
+    res.status(201).json(saveTechStep(db, v.id, v.clock, pond.id, text));
   });
 
   app.post("/api/tech-steps/:id/done", (req, res) => {
+    const v = visitorOf(res);
     const id = Number(req.params.id);
     const done = (req.body as { done?: unknown })?.done;
     if (!Number.isInteger(id) || typeof done !== "boolean") throw new HttpError(400, "id and done are required");
-    res.json(tickTechStep(db, clock, id, done));
+    res.json(tickTechStep(db, v.id, v.clock, id, done));
   });
 
+  // Reset demo and Simulate next day act on this visitor's farm and clock only.
   app.post("/api/demo/reset", (_req, res) => {
-    clock.offsetDays = 0;
-    setMeta(db, "day_offset", "0");
-    seedSample(db, clock.today());
-    res.json({ ok: true, today: clock.today() });
+    const v = visitorOf(res);
+    resetVisitor(db, v);
+    res.json({ ok: true, today: v.clock.today() });
   });
 
   app.post("/api/demo/next-day", (_req, res) => {
-    clock.offsetDays += 1;
-    setMeta(db, "day_offset", String(clock.offsetDays));
-    res.json({ ok: true, today: clock.today(), dayOffset: clock.offsetDays });
+    const v = visitorOf(res);
+    nextDay(db, v);
+    res.json({ ok: true, today: v.clock.today(), dayOffset: v.clock.offsetDays });
   });
 
   // ---- Sarvam speech proxy (only when SARVAM_API_KEY is set) ----
@@ -199,5 +233,7 @@ export function createApp(deps: AppDeps) {
     res.status(status).json({ error: err instanceof Error && status !== 500 ? err.message : "internal error" });
   });
 
-  return { app, clock };
+  /** Stop the hourly cleanup (tests). */
+  const stop = () => clearInterval(purgeTimer);
+  return { app, stop };
 }

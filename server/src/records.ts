@@ -1,4 +1,4 @@
-// Writes for a confirmed conversation. One transaction per save, scoped to one pond.
+// Writes for a confirmed conversation. One transaction per save, scoped to one visitor (v) and one pond.
 
 import type { Db } from "./db.ts";
 import { inTransaction } from "./db.ts";
@@ -25,13 +25,13 @@ export function storedGuidance(g: Guidance) {
   };
 }
 
-function insertReadings(db: Db, pondId: string, readings: ConfirmedReading[]) {
-  const ins = db.prepare("INSERT INTO readings (pond_id, taken_at, param, value, unit, source, is_sample) VALUES (?, ?, ?, ?, ?, 'farmer', 0)");
-  for (const r of readings) ins.run(pondId, r.takenAt, r.param, r.value, r.unit);
+function insertReadings(db: Db, v: string, pondId: string, readings: ConfirmedReading[]) {
+  const ins = db.prepare("INSERT INTO readings (visitor_id, pond_id, taken_at, param, value, unit, source, is_sample) VALUES (?, ?, ?, ?, ?, ?, 'farmer', 0)");
+  for (const r of readings) ins.run(v, pondId, r.takenAt, r.param, r.value, r.unit);
 }
 
-export function saveSession(db: Db, clock: Clock, p: SessionPayload) {
-  if (!getPond(db, p.pondId, clock.today())) throw new HttpError(404, "pond not found");
+export function saveSession(db: Db, v: string, clock: Clock, p: SessionPayload) {
+  if (!getPond(db, v, p.pondId, clock.today())) throw new HttpError(404, "pond not found");
   const guidance = buildGuidance({
     reportText: p.report?.text ?? null,
     symptoms: p.report?.symptoms ?? [],
@@ -46,15 +46,15 @@ export function saveSession(db: Db, clock: Clock, p: SessionPayload) {
   const at = clock.nowIso();
 
   return inTransaction(db, () => {
-    insertReadings(db, p.pondId, p.readings);
+    insertReadings(db, v, p.pondId, p.readings);
     const c = db
-      .prepare("INSERT INTO concerns (pond_id, opened_at, status, symptoms, summary_en, summary_te, is_sample) VALUES (?, ?, 'open', ?, ?, ?, 0)")
-      .run(p.pondId, at, JSON.stringify(p.report?.symptoms ?? []), summaryEn, summaryTe);
+      .prepare("INSERT INTO concerns (visitor_id, pond_id, opened_at, status, symptoms, summary_en, summary_te, is_sample) VALUES (?, ?, ?, 'open', ?, ?, ?, 0)")
+      .run(v, p.pondId, at, JSON.stringify(p.report?.symptoms ?? []), summaryEn, summaryTe);
     const concernId = Number(c.lastInsertRowid);
     const payload = { report: p.report, since: p.since, feed: p.feed, tested: p.tested, readings: p.readings, guidance: storedGuidance(guidance) };
     const d = db
-      .prepare("INSERT INTO diary (pond_id, at, kind, concern_id, payload, is_sample) VALUES (?, ?, 'session', ?, ?, 0)")
-      .run(p.pondId, at, concernId, JSON.stringify(payload));
+      .prepare("INSERT INTO diary (visitor_id, pond_id, at, kind, concern_id, payload, is_sample) VALUES (?, ?, ?, 'session', ?, ?, 0)")
+      .run(v, p.pondId, at, concernId, JSON.stringify(payload));
     return { id: Number(d.lastInsertRowid), concernId, doLow: guidance.doLow };
   });
 }
@@ -80,30 +80,30 @@ const toTechStep = (r: Record<string, unknown>): TechStep => ({
 });
 
 /** A technician instruction, in the farmer's words. The server classifies it itself; the client's view is not trusted. */
-export function saveTechStep(db: Db, clock: Clock, pondId: string, text: string) {
-  if (!getPond(db, pondId, clock.today())) throw new HttpError(404, "pond not found");
+export function saveTechStep(db: Db, v: string, clock: Clock, pondId: string, text: string) {
+  if (!getPond(db, v, pondId, clock.today())) throw new HttpError(404, "pond not found");
   const clean = text.trim();
   if (!clean || clean.length > 500) throw new HttpError(400, "text must be 1 to 500 characters");
   const kind = classifyTechStep(clean);
-  const open = db.prepare("SELECT id FROM concerns WHERE pond_id = ? AND status = 'open' ORDER BY opened_at DESC LIMIT 1").get(pondId) as { id: number } | undefined;
-  const r = db.prepare("INSERT INTO tech_steps (pond_id, concern_id, at, text, kind) VALUES (?, ?, ?, ?, ?)").run(pondId, open?.id ?? null, clock.nowIso(), clean, kind);
+  const open = db.prepare("SELECT id FROM concerns WHERE visitor_id = ? AND pond_id = ? AND status = 'open' ORDER BY opened_at DESC LIMIT 1").get(v, pondId) as { id: number } | undefined;
+  const r = db.prepare("INSERT INTO tech_steps (visitor_id, pond_id, concern_id, at, text, kind) VALUES (?, ?, ?, ?, ?, ?)").run(v, pondId, open?.id ?? null, clock.nowIso(), clean, kind);
   return { id: Number(r.lastInsertRowid), kind };
 }
 
-export function techSteps(db: Db, pondId: string): TechStep[] {
-  return (db.prepare("SELECT * FROM tech_steps WHERE pond_id = ? ORDER BY at, id").all(pondId) as Record<string, unknown>[]).map(toTechStep);
+export function techSteps(db: Db, v: string, pondId: string): TechStep[] {
+  return (db.prepare("SELECT * FROM tech_steps WHERE visitor_id = ? AND pond_id = ? ORDER BY at, id").all(v, pondId) as Record<string, unknown>[]).map(toTechStep);
 }
 
-export function tickTechStep(db: Db, clock: Clock, id: number, done: boolean) {
-  const r = db.prepare("SELECT * FROM tech_steps WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+export function tickTechStep(db: Db, v: string, clock: Clock, id: number, done: boolean) {
+  const r = db.prepare("SELECT * FROM tech_steps WHERE visitor_id = ? AND id = ?").get(v, id) as Record<string, unknown> | undefined;
   if (!r) throw new HttpError(404, "step not found");
   if (r.kind === "medicine") throw new HttpError(400, "medicine and dose steps are not checklist items; confirm them with your technician");
-  db.prepare("UPDATE tech_steps SET done = ?, done_at = ? WHERE id = ?").run(done ? 1 : 0, done ? clock.nowIso() : null, id);
-  return toTechStep(db.prepare("SELECT * FROM tech_steps WHERE id = ?").get(id) as Record<string, unknown>);
+  db.prepare("UPDATE tech_steps SET done = ?, done_at = ? WHERE visitor_id = ? AND id = ?").run(done ? 1 : 0, done ? clock.nowIso() : null, v, id);
+  return toTechStep(db.prepare("SELECT * FROM tech_steps WHERE visitor_id = ? AND id = ?").get(v, id) as Record<string, unknown>);
 }
 
-export function saveFollowup(db: Db, clock: Clock, p: FollowupPayload) {
-  const concern = getConcern(db, p.concernId);
+export function saveFollowup(db: Db, v: string, clock: Clock, p: FollowupPayload) {
+  const concern = getConcern(db, v, p.concernId);
   if (!concern) throw new HttpError(404, "concern not found");
   if (concern.pondId !== p.pondId) throw new HttpError(400, "concern belongs to another pond");
   if (concern.status !== "open") throw new HttpError(409, "concern is already closed");
@@ -112,12 +112,12 @@ export function saveFollowup(db: Db, clock: Clock, p: FollowupPayload) {
   const at = clock.nowIso();
 
   return inTransaction(db, () => {
-    insertReadings(db, p.pondId, p.readings);
+    insertReadings(db, v, p.pondId, p.readings);
     const payload = { feedingImproved: p.feedingImproved, readings: p.readings, guidance: storedGuidance(guidance), closed: close };
     const d = db
-      .prepare("INSERT INTO diary (pond_id, at, kind, concern_id, payload, is_sample) VALUES (?, ?, 'followup', ?, ?, 0)")
-      .run(p.pondId, at, p.concernId, JSON.stringify(payload));
-    if (close) db.prepare("UPDATE concerns SET status = 'closed', closed_at = ? WHERE id = ?").run(at, p.concernId);
+      .prepare("INSERT INTO diary (visitor_id, pond_id, at, kind, concern_id, payload, is_sample) VALUES (?, ?, ?, 'followup', ?, ?, 0)")
+      .run(v, p.pondId, at, p.concernId, JSON.stringify(payload));
+    if (close) db.prepare("UPDATE concerns SET status = 'closed', closed_at = ? WHERE visitor_id = ? AND id = ?").run(at, v, p.concernId);
     return { id: Number(d.lastInsertRowid), closed: close, doLow: guidance.doLow };
   });
 }

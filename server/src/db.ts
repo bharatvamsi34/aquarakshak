@@ -2,74 +2,112 @@ import { DatabaseSync } from "node:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
+// Every farm record belongs to one anonymous demo visitor (a random 128-bit id kept in the browser).
+// Deleting a visitor deletes all of its data through ON DELETE CASCADE.
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
-CREATE TABLE IF NOT EXISTS ponds (
+CREATE TABLE IF NOT EXISTS visitors (
   id TEXT PRIMARY KEY,
-  number INTEGER NOT NULL UNIQUE,
+  created_at INTEGER NOT NULL,
+  last_seen INTEGER NOT NULL,
+  day_offset INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS ponds (
+  visitor_id TEXT NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+  id TEXT NOT NULL,
+  number INTEGER NOT NULL,
   name_en TEXT NOT NULL,
   name_te TEXT NOT NULL,
   side_en TEXT NOT NULL,
   side_te TEXT NOT NULL,
   stocking_date TEXT NOT NULL,
-  is_sample INTEGER NOT NULL DEFAULT 0
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (visitor_id, id),
+  UNIQUE (visitor_id, number)
 );
 CREATE TABLE IF NOT EXISTS feed_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pond_id TEXT NOT NULL REFERENCES ponds(id),
+  visitor_id TEXT NOT NULL,
+  pond_id TEXT NOT NULL,
   date TEXT NOT NULL,
   qty_kg REAL NOT NULL,
   source TEXT NOT NULL,
-  is_sample INTEGER NOT NULL DEFAULT 0
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS readings (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pond_id TEXT NOT NULL REFERENCES ponds(id),
+  visitor_id TEXT NOT NULL,
+  pond_id TEXT NOT NULL,
   taken_at TEXT NOT NULL,
   param TEXT NOT NULL,
   value REAL NOT NULL,
   unit TEXT NOT NULL,
   source TEXT NOT NULL,
-  is_sample INTEGER NOT NULL DEFAULT 0
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS concerns (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pond_id TEXT NOT NULL REFERENCES ponds(id),
+  visitor_id TEXT NOT NULL,
+  pond_id TEXT NOT NULL,
   opened_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('open', 'closed')),
   symptoms TEXT NOT NULL,
   summary_en TEXT NOT NULL,
   summary_te TEXT NOT NULL,
   closed_at TEXT,
-  is_sample INTEGER NOT NULL DEFAULT 0
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS diary (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pond_id TEXT NOT NULL REFERENCES ponds(id),
+  visitor_id TEXT NOT NULL,
+  pond_id TEXT NOT NULL,
   at TEXT NOT NULL,
   kind TEXT NOT NULL,
-  concern_id INTEGER REFERENCES concerns(id),
+  concern_id INTEGER REFERENCES concerns(id) ON DELETE CASCADE,
   payload TEXT NOT NULL,
-  is_sample INTEGER NOT NULL DEFAULT 0
+  is_sample INTEGER NOT NULL DEFAULT 0,
+  FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
 CREATE TABLE IF NOT EXISTS tech_steps (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  pond_id TEXT NOT NULL REFERENCES ponds(id),
-  concern_id INTEGER REFERENCES concerns(id),
+  visitor_id TEXT NOT NULL,
+  pond_id TEXT NOT NULL,
+  concern_id INTEGER REFERENCES concerns(id) ON DELETE CASCADE,
   at TEXT NOT NULL,
   text TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('action', 'medicine')),
   done INTEGER NOT NULL DEFAULT 0,
-  done_at TEXT
+  done_at TEXT,
+  FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
-CREATE INDEX IF NOT EXISTS idx_feed_pond ON feed_logs(pond_id, date);
-CREATE INDEX IF NOT EXISTS idx_readings_pond ON readings(pond_id, param, taken_at);
-CREATE INDEX IF NOT EXISTS idx_concerns_pond ON concerns(pond_id, status);
-CREATE INDEX IF NOT EXISTS idx_diary_pond ON diary(pond_id, at);
+CREATE INDEX IF NOT EXISTS idx_visitors_last_seen ON visitors(last_seen);
+CREATE INDEX IF NOT EXISTS idx_feed_pond ON feed_logs(visitor_id, pond_id, date);
+CREATE INDEX IF NOT EXISTS idx_readings_pond ON readings(visitor_id, pond_id, param, taken_at);
+CREATE INDEX IF NOT EXISTS idx_concerns_pond ON concerns(visitor_id, pond_id, status);
+CREATE INDEX IF NOT EXISTS idx_concerns_open ON concerns(visitor_id, status, opened_at);
+CREATE INDEX IF NOT EXISTS idx_diary_pond ON diary(visitor_id, pond_id, at);
+CREATE INDEX IF NOT EXISTS idx_diary_concern ON diary(concern_id);
+CREATE INDEX IF NOT EXISTS idx_tech_pond ON tech_steps(visitor_id, pond_id, at);
+CREATE INDEX IF NOT EXISTS idx_tech_concern ON tech_steps(concern_id);
 `;
+
+/** Tables from before visitors existed (one shared farm). Dropped on the first start after the change. */
+const OLD_SHARED_TABLES = ["tech_steps", "diary", "concerns", "readings", "feed_logs", "ponds"];
+
+function dropOldSharedTables(db: DatabaseSync): void {
+  const cols = db.prepare("PRAGMA table_info(ponds)").all() as Array<{ name: string }>;
+  if (cols.length === 0 || cols.some((c) => c.name === "visitor_id")) return;
+  db.exec("PRAGMA foreign_keys = OFF;");
+  for (const t of OLD_SHARED_TABLES) db.exec(`DROP TABLE IF EXISTS ${t};`);
+  db.exec("DELETE FROM meta WHERE key IN ('day_offset', 'seeded_on');");
+  db.exec("PRAGMA foreign_keys = ON;");
+}
 
 export type Db = DatabaseSync;
 
@@ -77,6 +115,7 @@ export function openDb(path: string): Db {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;");
+  dropOldSharedTables(db);
   db.exec(SCHEMA);
   return db;
 }

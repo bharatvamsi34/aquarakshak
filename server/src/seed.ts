@@ -1,7 +1,7 @@
 // Sample data, clearly labelled (is_sample = 1). Dates are placed relative to the demo "today",
 // so the sample always reads as the last seven days. Values are illustrative, not real farm records.
 
-import { type Db, inTransaction, setMeta } from "./db.ts";
+import { type Db, inTransaction } from "./db.ts";
 import { addDays, istTimestamp } from "./clock.ts";
 
 interface SamplePond {
@@ -59,43 +59,45 @@ export const SAMPLE_PONDS: SamplePond[] = [
   },
 ];
 
-export function clearAll(db: Db): void {
-  db.exec("DELETE FROM tech_steps; DELETE FROM diary; DELETE FROM concerns; DELETE FROM readings; DELETE FROM feed_logs; DELETE FROM ponds;");
-  db.exec("DELETE FROM sqlite_sequence");
+/** Insert one visitor's sample farm. The caller runs it inside a transaction, with the visitor row present. */
+export function seedRows(db: Db, visitorId: string, today: string): void {
+  const pond = db.prepare(
+    "INSERT INTO ponds (visitor_id, id, number, name_en, name_te, side_en, side_te, stocking_date, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)",
+  );
+  const feed = db.prepare("INSERT INTO feed_logs (visitor_id, pond_id, date, qty_kg, source, is_sample) VALUES (?, ?, ?, ?, 'sample', 1)");
+  const reading = db.prepare(
+    "INSERT INTO readings (visitor_id, pond_id, taken_at, param, value, unit, source, is_sample) VALUES (?, ?, ?, ?, ?, ?, 'sample', 1)",
+  );
+  const concern = db.prepare(
+    "INSERT INTO concerns (visitor_id, pond_id, opened_at, status, symptoms, summary_en, summary_te, closed_at, is_sample) VALUES (?, ?, ?, 'closed', ?, ?, ?, ?, 1)",
+  );
+  for (const p of SAMPLE_PONDS) {
+    pond.run(visitorId, p.id, p.number, p.nameEn, p.nameTe, p.sideEn, p.sideTe, addDays(today, -p.cropDay));
+    for (let i = 0; i < 7; i++) {
+      const date = addDays(today, i - 7);
+      feed.run(visitorId, p.id, date, p.feedKg[i]);
+      reading.run(visitorId, p.id, istTimestamp(date, "06:00"), "do", p.doMgL[i], "mg/L");
+      reading.run(visitorId, p.id, istTimestamp(date, "06:05"), "ph", p.ph[i], "pH");
+    }
+    const c = p.concern;
+    const opened = addDays(today, -c.daysAgo);
+    concern.run(
+      visitorId,
+      p.id,
+      istTimestamp(opened, "18:30"),
+      JSON.stringify(c.symptoms),
+      c.en,
+      c.te,
+      istTimestamp(addDays(opened, c.closedAfterDays), "09:00"),
+    );
+  }
 }
 
-export function seedSample(db: Db, today: string): void {
+/** For tests and tools: a visitor with a fresh sample farm (replacing any farm it had). */
+export function seedSample(db: Db, visitorId: string, today: string, now = Date.now()): void {
   inTransaction(db, () => {
-    clearAll(db);
-    const pond = db.prepare(
-      "INSERT INTO ponds (id, number, name_en, name_te, side_en, side_te, stocking_date, is_sample) VALUES (?, ?, ?, ?, ?, ?, ?, 1)",
-    );
-    const feed = db.prepare("INSERT INTO feed_logs (pond_id, date, qty_kg, source, is_sample) VALUES (?, ?, ?, 'sample', 1)");
-    const reading = db.prepare(
-      "INSERT INTO readings (pond_id, taken_at, param, value, unit, source, is_sample) VALUES (?, ?, ?, ?, ?, 'sample', 1)",
-    );
-    const concern = db.prepare(
-      "INSERT INTO concerns (pond_id, opened_at, status, symptoms, summary_en, summary_te, closed_at, is_sample) VALUES (?, ?, 'closed', ?, ?, ?, ?, 1)",
-    );
-    for (const p of SAMPLE_PONDS) {
-      pond.run(p.id, p.number, p.nameEn, p.nameTe, p.sideEn, p.sideTe, addDays(today, -p.cropDay));
-      for (let i = 0; i < 7; i++) {
-        const date = addDays(today, i - 7);
-        feed.run(p.id, date, p.feedKg[i]);
-        reading.run(p.id, istTimestamp(date, "06:00"), "do", p.doMgL[i], "mg/L");
-        reading.run(p.id, istTimestamp(date, "06:05"), "ph", p.ph[i], "pH");
-      }
-      const c = p.concern;
-      const opened = addDays(today, -c.daysAgo);
-      concern.run(
-        p.id,
-        istTimestamp(opened, "18:30"),
-        JSON.stringify(c.symptoms),
-        c.en,
-        c.te,
-        istTimestamp(addDays(opened, c.closedAfterDays), "09:00"),
-      );
-    }
-    setMeta(db, "seeded_on", today);
+    db.prepare("INSERT INTO visitors (id, created_at, last_seen, day_offset) VALUES (?, ?, ?, 0) ON CONFLICT(id) DO NOTHING").run(visitorId, now, now);
+    db.prepare("DELETE FROM ponds WHERE visitor_id = ?").run(visitorId);
+    seedRows(db, visitorId, today);
   });
 }

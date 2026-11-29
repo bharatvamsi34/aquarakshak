@@ -37,15 +37,15 @@ export interface TechnicianSummary {
   hasLowDo: boolean;
 }
 
-export function technicianSummary(db: Db, clock: Clock, pondId: string, diaryId: number | null): TechnicianSummary {
-  const pond = getPond(db, pondId, clock.today());
+export function technicianSummary(db: Db, v: string, clock: Clock, pondId: string, diaryId: number | null): TechnicianSummary {
+  const pond = getPond(db, v, pondId, clock.today());
   if (!pond) throw new HttpError(404, "pond not found");
 
   // The session this summary is about: the one asked for, else the latest for this pond.
   const row = (
     diaryId
-      ? db.prepare("SELECT * FROM diary WHERE id = ? AND pond_id = ? AND kind = 'session'").get(diaryId, pondId)
-      : db.prepare("SELECT * FROM diary WHERE pond_id = ? AND kind = 'session' ORDER BY at DESC, id DESC LIMIT 1").get(pondId)
+      ? db.prepare("SELECT * FROM diary WHERE visitor_id = ? AND id = ? AND pond_id = ? AND kind = 'session'").get(v, diaryId, pondId)
+      : db.prepare("SELECT * FROM diary WHERE visitor_id = ? AND pond_id = ? AND kind = 'session' ORDER BY at DESC, id DESC LIMIT 1").get(v, pondId)
   ) as { at: string; payload: string } | undefined;
   if (diaryId && !row) throw new HttpError(404, "session not found for this pond");
   const s = row ? (JSON.parse(row.payload) as SessionPayloadStored) : null;
@@ -77,20 +77,20 @@ export function technicianSummary(db: Db, clock: Clock, pondId: string, diaryId:
   }
 
   // Recent recorded history: last three days of feed and DO before today.
-  const feeds = db.prepare("SELECT date, qty_kg, is_sample FROM feed_logs WHERE pond_id = ? ORDER BY date DESC LIMIT 3").all(pondId) as { date: string; qty_kg: number; is_sample: number }[];
+  const feeds = db.prepare("SELECT date, qty_kg, is_sample FROM feed_logs WHERE visitor_id = ? AND pond_id = ? ORDER BY date DESC LIMIT 3").all(v, pondId) as { date: string; qty_kg: number; is_sample: number }[];
   const thisSession = new Set((s?.readings ?? []).map((r) => `${r.param}|${r.takenAt}|${r.value}`));
-  const recentDo = readingsFor(db, pondId, 40)
+  const recentDo = readingsFor(db, v, pondId, 40)
     .filter((r) => r.param === "do" && !thisSession.has(`${r.param}|${r.takenAt}|${r.value}`))
     .slice(0, 3);
   const history = [
     ...feeds.map((f) => `Feed ${day(f.date)}: ${f.qty_kg} kg${f.is_sample ? " (sample)" : ""}`),
     ...recentDo.map((r) => `DO ${when(r.takenAt)}: ${r.value}${unitShow(r.unit)}${r.isSample ? " (sample)" : ""}`),
   ];
-  const closed = db.prepare("SELECT * FROM concerns WHERE pond_id = ? AND status = 'closed' ORDER BY opened_at DESC LIMIT 2").all(pondId).map((r) => toConcern(r as Record<string, unknown>));
+  const closed = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ? AND status = 'closed' ORDER BY opened_at DESC LIMIT 2").all(v, pondId).map((r) => toConcern(r as Record<string, unknown>));
   history.push(...closed.map((c) => `Earlier concern ${when(c.openedAt)} (closed): ${c.summaryEn}`));
   sections.push({ heading: "Recent history", lines: history.length ? history : ["No records."] });
 
-  const steps = techSteps(db, pondId);
+  const steps = techSteps(db, v, pondId);
   if (steps.length) {
     sections.push({
       heading: "Technician said (as repeated by the farmer, not independently verified)",
@@ -98,7 +98,7 @@ export function technicianSummary(db: Db, clock: Clock, pondId: string, diaryId:
     });
   }
 
-  const open = openConcerns(db).filter((c) => c.pondId === pondId);
+  const open = openConcerns(db, v).filter((c) => c.pondId === pondId);
   sections.push({ heading: "Open concerns", lines: open.length ? open.map((c) => `${when(c.openedAt)}: ${c.summaryEn}`) : ["None."] });
 
   const title = `AquaRakshak summary · ${pond.nameEn} · ${when(clock.nowIso())}`;
