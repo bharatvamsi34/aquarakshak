@@ -69,7 +69,7 @@ export function technicianSummary(db: Db, v: string, clock: Clock, pondId: strin
     sections.push({ heading: `Reported by the farmer, ${when(row!.at)}`, lines: reported.length ? reported : ["Nothing reported."] });
 
     sections.push({
-      heading: "Confirmed readings",
+      heading: "Readings (told by the farmer, read from the meter)",
       lines: s.readings.length
         ? s.readings.map((r) => `${PARAM_EN[r.param]}: ${r.value}${unitShow(r.unit)} at ${when(r.takenAt)}${isLowDo(r) ? " (below 4 mg/L, MPEDA BMP)" : ""}`)
         : ["No reading taken."],
@@ -84,7 +84,7 @@ export function technicianSummary(db: Db, v: string, clock: Clock, pondId: strin
     .slice(0, 3);
   const history = [
     ...feeds.map((f) => `Feed ${day(f.date)}: ${f.qty_kg} kg${f.is_sample ? " (sample)" : ""}`),
-    ...recentDo.map((r) => `DO ${when(r.takenAt)}: ${r.value}${unitShow(r.unit)}${r.isSample ? " (sample)" : ""}`),
+    ...recentDo.map((r) => `DO ${when(r.takenAt)}: ${r.value}${unitShow(r.unit)}${r.isSample ? " (sample)" : r.source === "farmer" ? " (told by the farmer, read from the meter)" : ""}`),
   ];
   const closed = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ? AND status = 'closed' ORDER BY opened_at DESC LIMIT 2").all(v, pondId).map((r) => toConcern(r as Record<string, unknown>));
   history.push(...closed.map((c) => `Earlier concern ${when(c.openedAt)} (closed): ${c.summaryEn}`));
@@ -93,7 +93,7 @@ export function technicianSummary(db: Db, v: string, clock: Clock, pondId: strin
   const steps = techSteps(db, v, pondId);
   if (steps.length) {
     sections.push({
-      heading: "Technician said (as repeated by the farmer, not independently verified)",
+      heading: "Farmer's recollection of the technician's advice (not verified)",
       lines: steps.map((t) => `${when(t.at)}: “${t.text}”${t.kind === "medicine" ? " [medicine/dose: confirm again with technician]" : t.done ? " [done]" : " [to do]"}`),
     });
   }
@@ -102,7 +102,7 @@ export function technicianSummary(db: Db, v: string, clock: Clock, pondId: strin
   sections.push({ heading: "Open concerns", lines: open.length ? open.map((c) => `${when(c.openedAt)}: ${c.summaryEn}`) : ["None."] });
 
   const title = `AquaRakshak summary · ${pond.nameEn} · ${when(clock.nowIso())}`;
-  const footer = "Facts as reported by the farmer and readings the farmer confirmed. No diagnosis. Guidance is demonstrative until reviewed by a qualified expert.";
+  const footer = "Facts as reported by the farmer, and readings told by the farmer, read from the meter. No diagnosis. Guidance is demonstrative until reviewed by a qualified expert.";
   const text = [title, "", ...sections.flatMap((sec) => [`${sec.heading}:`, ...sec.lines.map((l) => `• ${l}`), ""]), footer].join("\n");
   const hasLowDo = !!s?.readings.some(isLowDo);
   return { pondId, title, sections, text, hasLowDo };

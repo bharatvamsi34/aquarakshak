@@ -152,7 +152,7 @@ test("technician steps: server classifies, medicine is never a checklist item", 
   const d1 = await get<{ items: DiaryItem[] }>("/api/ponds/pond-1/diary");
   assert.equal(d1.items.filter((i) => i.kind === "technician").length, 0);
   const s = await get<{ text: string }>("/api/ponds/pond-2/technician-summary");
-  assert.match(s.text, /not independently verified/);
+  assert.match(s.text, /Farmer's recollection of the technician's advice \(not verified\)/);
   assert.match(s.text, /“ఎకరానికి 2 లీటర్లు మందు చల్లండి” \[medicine\/dose: confirm again with technician\]/);
 });
 

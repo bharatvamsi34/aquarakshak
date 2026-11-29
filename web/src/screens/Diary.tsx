@@ -5,6 +5,7 @@ import { SYMPTOMS } from "../../../shared/nlu/lexicon.ts";
 import { api } from "../api.ts";
 import { dateEn, dateTe, timeEn } from "../format.ts";
 import { SampleBadge } from "../components/Badges.tsx";
+import { READING_SOURCE, TECH_LABEL } from "../../../shared/engine/aftercall.ts";
 
 const PARAM_SHORT: Record<string, string> = { do: "DO", ph: "pH", temp: "Temp", salinity: "Salinity", ammonia: "Ammonia" };
 const unitShow = (u: string) => (u === "pH" ? "" : ` ${u}`);
@@ -63,7 +64,7 @@ export function Diary({ pondId, onBack, onSummary }: { pondId: string; onBack: (
   );
 }
 
-function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: number | null) => void }) {
+export function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: number | null) => void }) {
   const d = item.data as Record<string, unknown>;
   switch (item.kind) {
     case "feed":
@@ -84,7 +85,7 @@ function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: numb
           </span>
           <span className="en">
             {st === "low" ? "Below 4 mg/L (MPEDA)" : st === "ok" ? "Not below 4 mg/L" : "Reference not yet configured"}
-            {d.source === "farmer" ? " · confirmed by farmer" : ""}
+            {d.source === "farmer" ? ` · ${READING_SOURCE.en}` : ""}
           </span>
         </span>
       );
@@ -171,8 +172,8 @@ function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: numb
     case "technician": {
       return (
         <span className="te-pair">
-          <span className="te" lang="te">టెక్నీషియన్ చెప్పింది: “{String(d.text)}”</span>
-          <span className="en">Technician said, not independently verified{d.kind === "medicine" ? " · medicine/dose: confirm again with your technician" : ""}</span>
+          <span className="te" lang="te">{TECH_LABEL.te}: “{String(d.text)}”</span>
+          <span className="en">{TECH_LABEL.en}{d.kind === "medicine" ? " · medicine/dose: confirm again with your technician" : ""}</span>
         </span>
       );
     }

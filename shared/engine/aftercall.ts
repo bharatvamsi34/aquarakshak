@@ -21,5 +21,10 @@ export function classifyTechStep(text: string): TechStepKind {
   return "action";
 }
 
-export const TECH_LABEL = { te: "టెక్నీషియన్ చెప్పింది, స్వతంత్రంగా నిర్ధారించలేదు", en: "Technician said, not independently verified" } as const;
+export const TECH_LABEL = {
+  te: "టెక్నీషియన్ సలహా: రైతు గుర్తు చేసుకున్నది, నిర్ధారించలేదు",
+  en: "Farmer's recollection of the technician's advice, not verified",
+} as const;
+/** How a reading entered in a conversation is described: the farmer read it from the meter and said it. */
+export const READING_SOURCE = { te: "రైతు చెప్పింది, మీటర్ నుంచి చదివి", en: "told by the farmer, read from the meter" } as const;
 export const MEDICINE_FLAG = { te: "టెక్నీషియన్‌తో మళ్ళీ నిర్ధారించుకోండి", en: "Confirm again with your technician" } as const;
