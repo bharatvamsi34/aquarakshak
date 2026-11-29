@@ -5,6 +5,7 @@ import type { Concern } from "../../../shared/types.ts";
 import { api } from "../api.ts";
 import type { ListenFailure, Recognizer, Speaker } from "../speech/types.ts";
 import { glossFarmer } from "../../../shared/nlu/gloss.ts";
+import { ScreenAwake } from "../wakeLock.ts";
 
 export type Source = "mic" | "demo" | "typed" | "edited" | "button";
 
@@ -141,6 +142,16 @@ export function useConversation(o: ConversationOptions) {
     await opts.current.speaker.speak(lines);
     if (alive.current) setStatus((st) => (st === "speaking" ? "idle" : st));
   };
+
+  // Keep the screen on while listening, speaking or saving; let it sleep when idle.
+  const awake = useRef<ScreenAwake | null>(null);
+  useEffect(() => {
+    awake.current = new ScreenAwake();
+    return () => awake.current?.dispose();
+  }, []);
+  useEffect(() => {
+    awake.current?.set(status !== "idle");
+  }, [status]);
 
   // Start once
   useEffect(() => {

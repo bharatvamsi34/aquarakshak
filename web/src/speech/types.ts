@@ -26,4 +26,6 @@ export interface Speaker {
   mode(): VoiceMode;
   /** True if this speaker can say the whole line by itself (device voice, or every piece recorded). */
   speaksFully?(l: Line): boolean;
+  /** Why the last sentence was not spoken by the usual voice, for the voice label; null when all is well. */
+  note?(): string | null;
 }

@@ -145,6 +145,10 @@ export class SarvamSpeaker implements Speaker {
     return this.fallback.mode();
   }
 
+  note(): string | null {
+    return this.fallback.note?.() ?? null;
+  }
+
   async speak(lines: Line[]): Promise<void> {
     this.cancelled = false;
     for (const l of lines) {

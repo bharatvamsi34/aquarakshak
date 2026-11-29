@@ -139,7 +139,10 @@ export function Conversation(p: ConversationProps) {
             </li>
           ))}
         </ol>
-        <div className="voice-note en">{VOICE_LABEL[p.speaker.mode()]}</div>
+        <div className="voice-note en">
+          {VOICE_LABEL[p.speaker.mode()]}
+          {p.speaker.note?.() ? ` · last sentence: recorded Telugu (device voice error: ${p.speaker.note?.()})` : ""}
+        </div>
       </div>
 
       {c.failure && (

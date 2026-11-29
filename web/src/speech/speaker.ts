@@ -216,15 +216,26 @@ export class ClipPlayer {
 
 /** How long to wait for the device's voices before deciding there is no Telugu voice. */
 export const VOICE_WAIT_MS = 3000;
-/** Errors that mean the Telugu voice cannot speak at all (not installed, engine broken). */
-const VOICE_BROKEN = ["language-unavailable", "voice-unavailable", "synthesis-unavailable", "synthesis-failed", "audio-hardware"];
+
+/**
+ * Android Chrome can leave its speech engine paused, or "speaking" with nothing playing, after the screen
+ * has been off. Nothing of ours is speaking when a new sentence starts, so clear that state first.
+ */
+export function unstickSpeech(): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
+  if (speechSynthesis.paused) speechSynthesis.resume();
+}
 
 export class LocalSpeaker implements Speaker {
   private manifest: ClipManifest;
   private player: ClipPlayer;
   private cancelled = false;
-  /** The device voice failed to speak (listed but not installed, say): use clips from now on. */
-  private voiceBroken = false;
+  /** Why the last sentence was not spoken by the device voice (its error), or null. Shown on screen.
+   *  A device voice error never switches the voice off: the next sentence tries the device voice again.
+   *  (It used to switch to the clips for the whole page session, so a screen turned off during a long
+   *  reply left even the next day's follow-up on the clips.) */
+  private issue: string | null = null;
 
   constructor(manifest: ClipManifest, player = new ClipPlayer()) {
     this.manifest = manifest;
@@ -245,7 +256,12 @@ export class LocalSpeaker implements Speaker {
   }
 
   private voice(): SpeechSynthesisVoice | null {
-    return this.voiceBroken ? null : teluguVoice();
+    return teluguVoice();
+  }
+
+  /** Why the last sentence fell back to the clips, for the voice label; null when all is well. */
+  note(): string | null {
+    return this.issue;
   }
 
   /** Clips are needed on this device: there is no working Telugu voice. */
@@ -255,9 +271,9 @@ export class LocalSpeaker implements Speaker {
 
   /** Download and decode every clip now, so speech has no gaps. Only where clips are needed: the voices
    *  are awaited first, so a phone whose Telugu voice loads late does not download them. */
-  async preload(): Promise<void> {
+  async preload(force = false): Promise<void> {
     await voicesReady(VOICE_WAIT_MS);
-    if (!this.needsClips()) return;
+    if (!force && !this.needsClips()) return;
     return this.player.preload(Object.keys(this.manifest.clips).filter((id) => CLIPS.has(id)).map((id) => this.src(id)));
   }
 
@@ -298,13 +314,13 @@ export class LocalSpeaker implements Speaker {
       if (this.cancelled) return;
       if (this.howFor(l) === "device") {
         const r = await this.say(l.parts.map((p) => p.te).join(" "));
-        if (r === "ok") continue;
-        if (r === "broken") {
-          // the voice cannot speak at all: clips for the rest of the session, starting with this line
-          this.voiceBroken = true;
-          void this.preload();
+        if (r.ok) {
+          this.issue = null;
+          continue;
         }
-        // any other error (e.g. speech blocked before a tap): clips for this line only
+        // this sentence from the clips; the next sentence tries the device voice again
+        this.issue = r.error;
+        void this.preload(true); // the clips may be needed again: load them so they play without gaps
         if (this.cancelled) return;
       }
       const ids = l.parts.map((p) => p.clip).filter((id): id is string => this.has(id));
@@ -318,29 +334,30 @@ export class LocalSpeaker implements Speaker {
     if (typeof window !== "undefined" && "speechSynthesis" in window) speechSynthesis.cancel();
   }
 
-  /** Speak with the device voice: ok, or an error for this line only, or the voice is broken for good. */
-  private say(text: string): Promise<"ok" | "failed" | "broken"> {
+  /** Speak one sentence with the device voice. On an error, nothing (or not all) was spoken. */
+  private say(text: string): Promise<{ ok: true } | { ok: false; error: string }> {
     const voice = this.voice();
-    if (!voice) return Promise.resolve("failed");
+    if (!voice) return Promise.resolve({ ok: false, error: "no voice" });
+    unstickSpeech();
     return new Promise((resolve) => {
       const u = new SpeechSynthesisUtterance(text);
       u.lang = "te-IN";
       u.voice = voice;
       u.rate = 0.95;
       let finished = false;
-      const done = (r: "ok" | "failed" | "broken") => {
+      const done = (r: { ok: true } | { ok: false; error: string }) => {
         if (finished) return;
         finished = true;
         window.clearTimeout(guard);
         resolve(r);
       };
       // Chrome sometimes never fires onend: don't hang the conversation.
-      const guard = window.setTimeout(() => done("ok"), 1500 + text.length * 120);
-      u.onend = () => done("ok");
+      const guard = window.setTimeout(() => done({ ok: true }), 1500 + text.length * 120);
+      u.onend = () => done({ ok: true });
       u.onerror = (e) => {
-        // "interrupted"/"canceled" is our own stop()
-        if (this.cancelled || e.error === "interrupted" || e.error === "canceled") return done("ok");
-        done(VOICE_BROKEN.includes(e.error) ? "broken" : "failed");
+        // our own stop() is not a failure; anything else (the screen turned off, say) is, for this sentence
+        if (this.cancelled) return done({ ok: true });
+        done({ ok: false, error: String(e.error || "error") });
       };
       speechSynthesis.speak(u);
     });

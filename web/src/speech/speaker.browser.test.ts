@@ -26,13 +26,29 @@ class FakeUtterance {
 const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
 g.SpeechSynthesisUtterance = FakeUtterance;
+/** Engine state left behind after the screen was off (Android): stuck "speaking", or paused. */
+const engine = { speaking: false, pending: false, paused: false, cancels: 0, resumes: 0, failNext: [] as string[] };
 g.speechSynthesis = {
   getVoices: () => synth.voices,
+  get speaking() { return engine.speaking; },
+  get pending() { return engine.pending; },
+  get paused() { return engine.paused; },
   speak(u: FakeUtterance) {
+    // a stuck or paused engine says nothing until it is cancelled / resumed
+    if (engine.speaking || engine.paused) return;
     spoken.push(u.text);
-    queueMicrotask(() => (synth.fail ? u.onerror?.({ error: synth.fail }) : u.onend?.()));
+    const once = engine.failNext.shift();
+    queueMicrotask(() => (once || synth.fail ? u.onerror?.({ error: once || (synth.fail as string) }) : u.onend?.()));
   },
-  cancel() {},
+  cancel() {
+    engine.cancels++;
+    engine.speaking = false;
+    engine.pending = false;
+  },
+  resume() {
+    engine.resumes++;
+    engine.paused = false;
+  },
   addEventListener(_t: string, l: () => void) { voiceListeners.add(l); },
   removeEventListener(_t: string, l: () => void) { voiceListeners.delete(l); },
 };
@@ -108,6 +124,7 @@ beforeEach(() => {
   fetched.length = 0;
   synth.voices = [];
   synth.fail = false;
+  Object.assign(engine, { speaking: false, pending: false, paused: false, cancels: 0, resumes: 0, failNext: [] });
   resetVoicesWait();
 });
 
@@ -124,17 +141,52 @@ test("with a Telugu voice, the whole sentence is one utterance, and no clip is p
   assert.equal(fetched.length, 0, "a phone with a Telugu voice never downloads the clips");
 });
 
-test("if the Telugu voice fails to speak, that line and the rest use the clips", async () => {
+test("a device voice error: that sentence from the clips, the next sentence the device voice again", async () => {
   synth.voices = [{ lang: "te-IN", name: "Telugu" }];
-  synth.fail = "synthesis-failed";
+  engine.failNext = ["synthesis-failed"];
+  const s = new LocalSpeaker(manifest);
+  const p = s.speak([line(L.qSave), line(L.qFuFeeding)]);
+  await flush();
+  lastNode?.onended?.();
+  await p;
+  assert.equal(started.at(-1)?.src, "/audio/te/q_save.mp3", "the failed sentence was played from its clip");
+  assert.deepEqual(spoken, [line(L.qSave).te, line(L.qFuFeeding).te], "the next sentence tried the device voice");
+  assert.equal(s.mode(), "device", "the device voice is not switched off");
+  assert.equal(s.note(), null, "the next sentence worked, so no issue is shown");
+});
+
+test("the voice label says why a sentence used the clips", async () => {
+  synth.voices = [{ lang: "te-IN", name: "Telugu" }];
+  engine.failNext = ["interrupted"];
   const s = new LocalSpeaker(manifest);
   const p = s.speak([line(L.qSave)]);
   await flush();
   lastNode?.onended?.();
   await p;
-  assert.equal(spoken.length, 1);
-  assert.equal(started.at(-1)?.src, "/audio/te/q_save.mp3");
-  assert.equal(s.mode(), "clips");
+  assert.equal(s.note(), "interrupted");
+  assert.equal(s.mode(), "device");
+});
+
+test("the live-test case: a voice error during a long reply, then the next-day follow-up uses the device voice", async () => {
+  synth.voices = [{ lang: "te-IN", name: "Telugu" }];
+  const s = new LocalSpeaker(manifest);
+  // the screen turns off in the middle of the guidance: Android reports an error for that sentence
+  engine.failNext = ["synthesis-failed"];
+  const p = s.speak([line(L.doLow)]);
+  await flush();
+  lastNode?.onended?.();
+  await p;
+  // ... and leaves its engine stuck "speaking" and paused
+  engine.speaking = true;
+  engine.paused = true;
+  spoken.length = 0;
+  started.length = 0;
+  // next day, same page: the follow-up question
+  await s.speak([line(L.qFuFeeding)]);
+  assert.deepEqual(spoken, [line(L.qFuFeeding).te], "spoken by the device voice");
+  assert.equal(started.length, 0, "no clip played");
+  assert.ok(engine.cancels >= 1 && engine.resumes >= 1, "the stuck engine was reset first");
+  assert.equal(s.mode(), "device");
 });
 
 // ---- 2. clips only without a Telugu voice ----
