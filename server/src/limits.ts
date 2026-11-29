@@ -18,14 +18,14 @@ export interface Window {
 /** Per visitor: one farmer. A full Pond 2 conversation is about 12 Sarvam turns. */
 export const PER_VISITOR: Window[] = [
   { limit: 15, ms: 60_000 },
-  { limit: 60, ms: 86_400_000 },
+  { limit: 150, ms: 86_400_000 },
 ];
 /** Per IP: higher, because farmers on one Wi-Fi or one mobile carrier can share an address. */
 export const PER_IP: Window[] = [
   { limit: 30, ms: 60_000 },
-  { limit: 100, ms: 86_400_000 },
+  { limit: 300, ms: 86_400_000 },
 ];
-export const DEFAULT_DAILY_CAP = 150;
+export const DEFAULT_DAILY_CAP = 500;
 
 /** Fixed-window counters in memory. Lost on restart, which is fine: the daily cap below is not. */
 export class RateLimiter {

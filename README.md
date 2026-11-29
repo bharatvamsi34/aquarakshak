@@ -107,14 +107,15 @@ with bulbul v4 flash). Every call to Sarvam goes through the server, which check
 
 | Limit | Value | Why |
 |---|---|---|
-| Per visitor ID | 15 a minute, 60 a day | A full Pond 2 conversation is about 12 Sarvam turns; 60 is about five conversations. |
-| Per IP address | 30 a minute, 100 a day | Higher, since farmers on one Wi-Fi or carrier can share an address. Inventing new visitor IDs does not get round it. |
-| Whole server, per day | 150 (`SARVAM_DAILY_CAP`) | Counted in one SQLite statement, so it cannot be overrun by parallel requests, and kept across restarts. |
+| Per visitor ID | 15 a minute, 150 a day | A full Pond 2 conversation is about 12 Sarvam turns; 150 is about twelve conversations. |
+| Per IP address | 30 a minute, 300 a day | Higher, since farmers on one Wi-Fi or carrier can share an address. Inventing new visitor IDs does not get round it. |
+| Whole server, per day | 500 (`SARVAM_DAILY_CAP`) | Counted in one SQLite statement, so it cannot be overrun by parallel requests, and kept across restarts. |
 | Listening audio | 30 s, 1 MB | Read from the audio itself (WebM, Ogg, WAV, MP3), not from the browser. Sarvam's REST limit is also 30 s. |
 | Speaking text | 200 characters | At most ₹0.40 a request. Longer lines are spoken from the recorded clips. |
 
-At the defaults one day costs at most about ₹37 if every request were 30 s of listening, or ₹60 if every request
-were a full 200-character line. A real farmer turn is about 5 seconds: 150 turns cost about ₹6. A line already spoken
+A real farmer turn is about 5 seconds, so 500 turns cost about ₹20. The worst case is higher: about ₹123 a day if
+every request were 30 s of listening, or ₹200 if every request were a full 200-character line, which is more than a
+₹100 credit. Lower `SARVAM_DAILY_CAP` if the credit must last through misuse. A line already spoken
 is served from a cache and costs nothing.
 
 When any limit is reached there is no error screen: the server answers 429 with `Retry-After`, and the app
@@ -146,7 +147,7 @@ All optional. See [.env.example](.env.example).
 | `SARVAM_API_KEY` | empty | Enables the Sarvam provider (server-side proxy). |
 | `SPEECH_PROVIDER` | `sarvam` if a key is set, else `browser` | Set `browser` to force browser speech. |
 | `SARVAM_TTS_MODEL` / `SARVAM_TTS_SPEAKER` | `bulbul:v4-flash` / `kavitha_te_conversation` | Sarvam voice. |
-| `SARVAM_DAILY_CAP` | `150` | Most Sarvam requests (listening + speaking) per IST day, for the whole server. `0` turns Sarvam off. |
+| `SARVAM_DAILY_CAP` | `500` | Most Sarvam requests (listening + speaking) per IST day, for the whole server. `0` turns Sarvam off. |
 | `TRUST_PROXY` | `0` (`1` on Render) | Proxies in front of the server, so per-IP limits see the visitor's address. |
 | `PORT` | `8080` | HTTP port. |
 | `DATA_DIR` | `/data` in Docker, `./data` locally | Where the SQLite file lives (a Docker volume). |
@@ -197,7 +198,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **148 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **149 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
   persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with

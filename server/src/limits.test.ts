@@ -202,3 +202,27 @@ test(`speaking text: at most ${MAX_TTS_CHARS} characters; a repeated line comes 
   assert.equal(s.calls(), 1, "cached: no Sarvam call");
   assert.equal(usedToday(s.db, T0), 1, "cached: not counted against the daily cap");
 });
+
+test("the chosen numbers: 150 a day per visitor, 300 a day per IP, 500 a day for the server; per-minute limits unchanged", async () => {
+  assert.deepEqual(PER_VISITOR.map((w) => [w.limit, w.ms]), [[15, MIN], [150, 86_400_000]]);
+  assert.deepEqual(PER_IP.map((w) => [w.limit, w.ms]), [[30, MIN], [300, 86_400_000]]);
+  assert.equal(DEFAULT_DAILY_CAP, 500);
+
+  // the per-IP day limit holds across many visitor ids, minute after minute
+  let now = T0;
+  const s = await start({ trustProxy: 1, now: () => now });
+  const ip = { "x-forwarded-for": "203.0.113.50" };
+  let ok = 0;
+  for (let m = 0; ok < PER_IP[1].limit; m++) {
+    now = T0 + m * MIN;
+    for (let i = 0; i < PER_IP[0].limit && ok < PER_IP[1].limit; i++) {
+      assert.equal((await s.stt(id(10_000 + ok), WEBM_2S, ip)).status, 200);
+      ok++;
+    }
+  }
+  now += MIN;
+  const r = await s.stt(id(99_999), WEBM_2S, ip);
+  assert.equal(r.status, 429, "the 301st request from one address in a day");
+  assert.ok(Number(r.headers.get("retry-after")) > 60);
+  assert.equal((await s.stt(id(99_998), WEBM_2S, { "x-forwarded-for": "203.0.113.51" })).status, 200);
+});
