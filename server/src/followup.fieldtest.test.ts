@@ -1,6 +1,7 @@
 // Fixes from the live next-day follow-up test on Android (29 Nov 2026): one test per finding.
 // Findings 1, 2 and 3 run the real state machine against the real server; 5 checks the diary;
 // 4 (device voice) is in web/src/speech/speaker.browser.test.ts.
+import { vfetch } from "./test-visitor.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -26,9 +27,9 @@ before(async () => {
 });
 after(() => server.close());
 
-const get = async <T>(path: string): Promise<T> => (await fetch(base + path)).json() as Promise<T>;
+const get = async <T>(path: string): Promise<T> => (await vfetch(base + path)).json() as Promise<T>;
 const post = async <T>(path: string, body?: unknown): Promise<T> =>
-  (await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) })).json() as Promise<T>;
+  (await vfetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) })).json() as Promise<T>;
 
 /** The engine's context, built exactly as the web app builds it from /api/config and /api/ponds. */
 async function ctx(): Promise<Ctx> {

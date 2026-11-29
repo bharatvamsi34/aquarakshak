@@ -1,4 +1,5 @@
 // Sarvam is tested against a stand-in for the network: no key and no internet needed.
+import { vfetch } from "./test-visitor.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -26,13 +27,13 @@ const noNetwork: typeof fetch = async () => {
 
 test("without a key: speech routes say 'key not set', config shows browser speech, nothing breaks", async () => {
   await withApp(null, noNetwork, async (base) => {
-    const c = (await (await fetch(base + "/api/config")).json()) as { speechProvider: string; sarvamKeySet: boolean };
+    const c = (await (await vfetch(base + "/api/config")).json()) as { speechProvider: string; sarvamKeySet: boolean };
     assert.equal(c.speechProvider, "browser");
     assert.equal(c.sarvamKeySet, false);
-    const tts = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+    const tts = await vfetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
     assert.equal(tts.status, 503);
     assert.match(((await tts.json()) as { error: string }).error, /key not set/);
-    assert.equal((await fetch(base + "/health")).status, 200);
+    assert.equal((await vfetch(base + "/health")).status, 200);
   });
 });
 
@@ -43,10 +44,10 @@ test("with a key: STT proxies multipart te-IN to Sarvam and never exposes the ke
     return new Response(JSON.stringify({ request_id: "r1", transcript: " ఆక్సిజన్ 2.8 ", language_code: "te-IN" }), { status: 200, headers: { "content-type": "application/json" } });
   };
   await withApp(FAKE_KEY, fake, async (base) => {
-    const c = await (await fetch(base + "/api/config")).text();
+    const c = await (await vfetch(base + "/api/config")).text();
     assert.ok(!c.includes(FAKE_KEY));
     assert.match(c, /"speechProvider":"sarvam"/);
-    const res = await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: new Uint8Array(1000) });
+    const res = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: new Uint8Array(1000) });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { text: "ఆక్సిజన్ 2.8" });
     assert.equal(calls[0].url, "https://api.sarvam.ai/speech-to-text");
@@ -66,7 +67,7 @@ test("with a key: TTS returns decoded audio, cached for repeated lines", async (
     return new Response(JSON.stringify({ audios: [Buffer.from("ID3-fake-mp3").toString("base64")] }), { status: 200 });
   };
   await withApp(FAKE_KEY, fake, async (base) => {
-    const post = () => fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ఎప్పటి నుంచి?" }) });
+    const post = () => vfetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "ఎప్పటి నుంచి?" }) });
     const r1 = await post();
     assert.equal(r1.headers.get("content-type"), "audio/mpeg");
     assert.equal(Buffer.from(await r1.arrayBuffer()).toString(), "ID3-fake-mp3");
@@ -80,7 +81,7 @@ test("with a key: TTS returns decoded audio, cached for repeated lines", async (
 test("Sarvam failure is reported as a clear error without upstream details", async () => {
   const fake: typeof fetch = async () => new Response(JSON.stringify({ error: { code: "rate_limit_exceeded_error", message: "secret detail" } }), { status: 429 });
   await withApp(FAKE_KEY, fake, async (base) => {
-    const res = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+    const res = await vfetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
     assert.equal(res.status, 429);
     const body = (await res.json()) as { error: string };
     assert.ok(!body.error.includes("secret detail"));
@@ -95,13 +96,13 @@ test("credits run out (402) and Sarvam unreachable: clear errors, and the app ke
   ];
   for (const [fake, want] of cases) {
     await withApp(FAKE_KEY, fake, async (base) => {
-      const tts = await fetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
+      const tts = await vfetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
       assert.equal(tts.status, want);
-      const stt = await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+      const stt = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
       assert.equal(stt.status, want);
       // everything else still works
-      assert.equal((await fetch(base + "/health")).status, 200);
-      assert.equal((await fetch(base + "/api/ponds")).status, 200);
+      assert.equal((await vfetch(base + "/health")).status, 200);
+      assert.equal((await vfetch(base + "/api/ponds")).status, 200);
     });
   }
 });
@@ -113,7 +114,7 @@ test("an MP3 sent for listening is uploaded to Sarvam as .mp3", async () => {
     return new Response(JSON.stringify({ transcript: "x" }), { status: 200 });
   };
   await withApp(FAKE_KEY, fake, async (base) => {
-    await fetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+    await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
     assert.equal(fileName, "speech.mp3");
   });
 });

@@ -31,18 +31,30 @@ jobs:
         run: |
           for i in $(seq 1 60); do curl -fs http://localhost:8080/health && exit 0; sleep 2; done
           docker compose logs; exit 1
+      # Every API call carries an anonymous demo visitor id (32 hex characters), as the browser sends it.
       - name: Main screen and key-not-set config
+        env:
+          A: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
         run: |
           curl -fs http://localhost:8080/ | grep -q "<title>AquaRakshak</title>"
-          curl -fs http://localhost:8080/api/config | grep -q '"sarvamKeySet":false'
-          curl -fs http://localhost:8080/api/ponds | grep -q "Pond 2 West"
-      - name: A saved reading survives a container restart
+          curl -fs -H "x-visitor-id: $A" http://localhost:8080/api/config | grep -q '"sarvamKeySet":false'
+          curl -fs -H "x-visitor-id: $A" http://localhost:8080/api/ponds | grep -q "Pond 2 West"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/ponds)" = "400"
+      - name: A saved reading survives a container restart, for its own visitor only
+        env:
+          A: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          B: bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
         run: |
           NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          curl -fs -X POST http://localhost:8080/api/ponds/pond-2/sessions -H 'content-type: application/json' \
+          curl -fs -X POST http://localhost:8080/api/ponds/pond-2/sessions -H 'content-type: application/json' -H "x-visitor-id: $A" \
             -d "{\"pondId\":\"pond-2\",\"report\":null,\"since\":null,\"feed\":null,\"tested\":true,\"readings\":[{\"param\":\"do\",\"value\":2.8,\"unit\":\"mg/L\",\"takenAt\":\"$NOW\"}]}"
+          curl -fs -X POST -H "x-visitor-id: $A" http://localhost:8080/api/demo/next-day
           docker compose restart
           for i in $(seq 1 60); do curl -fs http://localhost:8080/health && break; sleep 2; done
-          curl -fs http://localhost:8080/api/ponds | grep -q '"value":2.8'
+          curl -fs -H "x-visitor-id: $A" http://localhost:8080/api/ponds | grep -q '"value":2.8'
+          curl -fs -H "x-visitor-id: $A" http://localhost:8080/api/config | grep -q '"dayOffset":1'
+          curl -fs -H "x-visitor-id: $B" http://localhost:8080/api/ponds > b.json
+          if grep -q '"value":2.8' b.json; then echo "visitor B sees visitor A's reading"; exit 1; fi
+          curl -fs -H "x-visitor-id: $B" http://localhost:8080/api/config | grep -q '"dayOffset":0'
       - if: always()
         run: docker compose down -v

@@ -1,3 +1,4 @@
+import { vfetch } from "./test-visitor.ts";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
@@ -21,9 +22,9 @@ before(async () => {
 });
 after(() => server.close());
 
-const get = async <T>(path: string): Promise<T> => (await fetch(base + path)).json() as Promise<T>;
+const get = async <T>(path: string): Promise<T> => (await vfetch(base + path)).json() as Promise<T>;
 const post = async <T>(path: string, body?: unknown): Promise<T> =>
-  (await fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) })).json() as Promise<T>;
+  (await vfetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) })).json() as Promise<T>;
 
 test("health is ok", async () => {
   assert.deepEqual(await get("/health"), { status: "ok" });
@@ -60,7 +61,7 @@ test("each pond's diary holds only its own records, seven days of logs", async (
 });
 
 test("unknown pond is 404", async () => {
-  assert.equal((await fetch(base + "/api/ponds/pond-9")).status, 404);
+  assert.equal((await vfetch(base + "/api/ponds/pond-9")).status, 404);
 });
 
 const nowIso = () => new Date().toISOString();
@@ -74,7 +75,7 @@ const session = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 const postRaw = (path: string, body: unknown) =>
-  fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  vfetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
 
 test("a confirmed session saves readings, opens a concern and stores server-computed guidance", async () => {
   const res = await postRaw("/api/ponds/pond-2/sessions", session());
@@ -122,7 +123,7 @@ test("technician summary holds only this pond's reported and confirmed facts", a
   assert.equal(s.hasLowDo, true);
   assert.ok(!s.text.includes("Pond 1"));
   for (const w of FORBIDDEN_GUIDANCE_WORDS) assert.ok(!s.text.toLowerCase().includes(w.toLowerCase()), w);
-  assert.equal((await fetch(base + "/api/ponds/pond-1/technician-summary?session=1")).status, 404);
+  assert.equal((await vfetch(base + "/api/ponds/pond-1/technician-summary?session=1")).status, 404);
 });
 
 test("follow-up appends to the same pond and closes the concern when feeding improved and DO is not low", async () => {

@@ -41,7 +41,8 @@ test("recorder saves a clip and rebuilds the manifest; unknown ids and non-audio
     assert.equal(ok.status, 200);
     const manifest = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf8")) as { clips: Record<string, string> };
     assert.equal(manifest.clips.q_since, "q_since.webm");
-    assert.equal((await fetch(base + "/api/dev/clips/../../etc", { method: "PUT", headers: { "content-type": "audio/webm" }, body: audio })).status, 404);
+    // "../../etc" normalises to /api/etc: refused (no visitor id, or not found), never saved
+    assert.ok([400, 404].includes((await fetch(base + "/api/dev/clips/../../etc", { method: "PUT", headers: { "content-type": "audio/webm" }, body: audio })).status));
     assert.equal((await fetch(base + "/api/dev/clips/not_a_clip", { method: "PUT", headers: { "content-type": "audio/webm" }, body: audio })).status, 404);
     assert.equal((await fetch(base + "/api/dev/clips/q_since", { method: "PUT", headers: { "content-type": "text/plain" }, body: "x".repeat(400) })).status, 415);
   });

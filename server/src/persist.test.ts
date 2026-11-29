@@ -9,6 +9,7 @@ import { Clock } from "./clock.ts";
 import { seedSample } from "./seed.ts";
 import { saveSession } from "./records.ts";
 import { diaryFor, listPonds } from "./repo.ts";
+import { TEST_VISITOR } from "./test-visitor.ts";
 
 test("saved session is still there after closing and reopening the database", () => {
   const dir = mkdtempSync(join(tmpdir(), "aquarakshak-"));
@@ -16,17 +17,17 @@ test("saved session is still there after closing and reopening the database", ()
   try {
     const clock = new Clock();
     let db = openDb(file);
-    seedSample(db, clock.today());
-    saveSession(db, clock, {
+    seedSample(db, TEST_VISITOR, clock.today());
+    saveSession(db, TEST_VISITOR, clock, {
       pondId: "pond-2", report: { text: "test", symptoms: ["off_feed"] }, since: null, feed: null, tested: true,
       readings: [{ param: "do", value: 2.8, unit: "mg/L", takenAt: clock.nowIso() }],
     });
     db.close();
 
     db = openDb(file);
-    const items = diaryFor(db, "pond-2");
+    const items = diaryFor(db, TEST_VISITOR, "pond-2");
     assert.equal(items.filter((i) => i.kind === "session").length, 1);
-    assert.equal(listPonds(db, clock.today())[1].lastDo?.value, 2.8);
+    assert.equal(listPonds(db, TEST_VISITOR, clock.today())[1].lastDo?.value, 2.8);
     db.close();
   } finally {
     rmSync(dir, { recursive: true, force: true });
