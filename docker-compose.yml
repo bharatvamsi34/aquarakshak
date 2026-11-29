@@ -12,6 +12,8 @@ services:
       SPEECH_PROVIDER: ${SPEECH_PROVIDER:-}
       SARVAM_TTS_MODEL: ${SARVAM_TTS_MODEL:-}
       SARVAM_TTS_SPEAKER: ${SARVAM_TTS_SPEAKER:-}
+      SARVAM_DAILY_CAP: ${SARVAM_DAILY_CAP:-}
+      TRUST_PROXY: ${TRUST_PROXY:-}
     volumes:
       - aquarakshak-data:/data
     restart: unless-stopped

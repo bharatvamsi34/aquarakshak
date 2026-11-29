@@ -1,6 +1,7 @@
 // Sarvam is tested against a stand-in for the network: no key and no internet needed.
 import { vfetch } from "./test-visitor.ts";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { openDb } from "./db.ts";
@@ -8,6 +9,9 @@ import { createApp } from "./app.ts";
 import { loadConfig } from "./config.ts";
 
 const FAKE_KEY = "test-key-not-real";
+// real recordings: Chrome's MediaRecorder (2.4 s of Opus in WebM) and one of our MP3 clips (3.5 s)
+const WEBM = new Uint8Array(readFileSync(new URL("./fixtures/chrome-opus-2.5s.webm", import.meta.url)));
+const MP3 = new Uint8Array(readFileSync(new URL("../../web/public/audio/te/q_save.mp3", import.meta.url)));
 
 async function withApp(key: string | null, fetchImpl: typeof fetch, fn: (base: string) => Promise<void>) {
   const config = { ...loadConfig(key ? { SARVAM_API_KEY: key } : {}), webDist: "does-not-exist" };
@@ -47,7 +51,7 @@ test("with a key: STT proxies multipart te-IN to Sarvam and never exposes the ke
     const c = await (await vfetch(base + "/api/config")).text();
     assert.ok(!c.includes(FAKE_KEY));
     assert.match(c, /"speechProvider":"sarvam"/);
-    const res = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: new Uint8Array(1000) });
+    const res = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/webm;codecs=opus" }, body: WEBM });
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { text: "ఆక్సిజన్ 2.8" });
     assert.equal(calls[0].url, "https://api.sarvam.ai/speech-to-text");
@@ -98,7 +102,7 @@ test("credits run out (402) and Sarvam unreachable: clear errors, and the app ke
     await withApp(FAKE_KEY, fake, async (base) => {
       const tts = await vfetch(base + "/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "సరే" }) });
       assert.equal(tts.status, want);
-      const stt = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+      const stt = await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: MP3 });
       assert.equal(stt.status, want);
       // everything else still works
       assert.equal((await vfetch(base + "/health")).status, 200);
@@ -114,7 +118,7 @@ test("an MP3 sent for listening is uploaded to Sarvam as .mp3", async () => {
     return new Response(JSON.stringify({ transcript: "x" }), { status: 200 });
   };
   await withApp(FAKE_KEY, fake, async (base) => {
-    await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: new Uint8Array(1000) });
+    await vfetch(base + "/api/speech/stt", { method: "POST", headers: { "content-type": "audio/mpeg" }, body: MP3 });
     assert.equal(fileName, "speech.mp3");
   });
 });
