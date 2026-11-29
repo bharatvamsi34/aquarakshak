@@ -3,7 +3,7 @@
 
 import type { Concern, Param, PondOverview, Unit } from "../types.ts";
 import { isPossible, UNITS_FOR } from "../safety.ts";
-import { detectFeedKg, detectIntent, detectParam, detectPond, detectReadings, detectSinceDays, detectSymptoms, detectUnit, yesNo, type HeardReading } from "../nlu/understand.ts";
+import { detectFeedKg, detectFeeding, detectIntent, detectParam, detectPond, detectReadings, detectSinceDays, detectSymptoms, detectUnit, yesNo, type HeardReading } from "../nlu/understand.ts";
 import { normalize } from "../nlu/text.ts";
 import { L, PARAM_EN, checklistAsk, techReadback, confirmFeed, confirmPond, confirmReading, followupIntro, heardReading, line, paramTe, plain, recall, whichPond, type Line } from "../speech/lines.ts";
 import { buildGuidance, type ConfirmedReading, type Guidance } from "./guidance.ts";
@@ -193,7 +193,29 @@ function goto(s: Session, ctx: Ctx, step: Step, before: Line[] = [], effect: Eff
   return reply(next, ctx, [...before, ...prompt(next, ctx)], effect);
 }
 
-/** The farmer was not understood: say so, ask again, and offer buttons after two failures. */
+/** An example of what to say at each step, for when the farmer was heard but not understood. */
+function exampleFor(s: Session): Line | null {
+  switch (s.step) {
+    case "report": return line(L.exReport);
+    case "ask_pond": return line(L.exPond);
+    case "fu_feeding": return line(L.exFeeding);
+    case "ask_param": return line(L.exParam);
+    case "ask_unit": return line(L.exUnit);
+    // the plain question "tell me the reading" already gives an example
+    case "ask_reading": return s.pending?.param && s.pending.value === null ? line(L.exReading) : null;
+    default: return YES_NO_STEPS.includes(s.step) ? line(L.exYesNo) : null;
+  }
+}
+
+/** Heard clearly, but not understood: say exactly that (not "I couldn't hear"), ask again, and give an example. */
+function unclear(s: Session, ctx: Ctx): Reply {
+  const next = { ...s, failures: s.failures + 1 };
+  const ex = exampleFor(next);
+  const extra = next.failures >= 2 && buttonsFor(next, ctx).length ? [line(L.buttonsOffer)] : [];
+  return reply(next, ctx, [line(L.notUnderstood), ...prompt(next, ctx), ...(ex ? [ex] : []), ...extra]);
+}
+
+/** The farmer was not heard (silence, noise): say so, ask again, and offer buttons after two failures. */
 function retry(s: Session, ctx: Ctx, why: Line): Reply {
   const next = { ...s, failures: s.failures + 1 };
   const extra = next.failures >= 2 && buttonsFor(next, ctx).length ? [line(L.buttonsOffer)] : [];
@@ -301,7 +323,7 @@ function onHeard(s: Session, text: string, intent: ReturnType<typeof detectInten
     case "ask_pond": {
       const pm = detectPond(text, ctx.ponds, true);
       if (pm.kind === "one") return choosePond(s, pm.id, ctx);
-      return retry(s, ctx, line(L.notHeard));
+      return unclear(s, ctx);
     }
     case "ask_since": {
       if (intent === "skip" || !text) return goto({ ...s, since: { text: text || "—", days: null } }, ctx, "ask_feed", [line(L.heardOk)]);
@@ -335,11 +357,11 @@ function onHeard(s: Session, text: string, intent: ReturnType<typeof detectInten
     }
     case "ask_param": {
       const p = detectParam(text);
-      return p ? setParam(s, p, ctx) : retry(s, ctx, line(L.notHeard));
+      return p ? setParam(s, p, ctx) : unclear(s, ctx);
     }
     case "ask_unit": {
       const u = detectUnit(text);
-      return u ? setUnit(s, u, ctx) : retry(s, ctx, line(L.notHeard));
+      return u ? setUnit(s, u, ctx) : unclear(s, ctx);
     }
     case "ask_tested":
     case "ask_more":
@@ -365,6 +387,11 @@ function onHeard(s: Session, text: string, intent: ReturnType<typeof detectInten
       }
       break;
     }
+    case "fu_feeding": {
+      const f = detectFeeding(text);
+      if (f) return onYesNo(s, f === "better" ? "yes" : "no", text, ctx);
+      break;
+    }
     case "confirm_pond": {
       const pm = detectPond(text, ctx.ponds);
       if (pm.kind === "one" && pm.id !== s.candidatePondId) return goto({ ...s, candidatePondId: pm.id }, ctx, "confirm_pond");
@@ -380,10 +407,10 @@ function onHeard(s: Session, text: string, intent: ReturnType<typeof detectInten
   }
   if (YES_NO_STEPS.includes(s.step)) {
     const yn = yesNo(text);
-    if (yn === null) return retry(s, ctx, line(L.notHeard));
+    if (yn === null) return unclear(s, ctx);
     return onYesNo(s, yn, text, ctx);
   }
-  return retry(s, ctx, line(L.notHeard));
+  return unclear(s, ctx);
 }
 
 function onYesNo(s: Session, yn: "yes" | "weak_yes" | "no", _text: string, ctx: Ctx): Reply {
@@ -449,7 +476,7 @@ function onYesNo(s: Session, yn: "yes" | "weak_yes" | "no", _text: string, ctx: 
 
 function takeReadings(s: Session, heard: HeardReading[], ctx: Ctx): Reply {
   const usable = heard.filter((r) => r.value.kind !== "none" || r.param);
-  if (!usable.length) return retry({ ...s, step: "ask_reading" }, ctx, line(L.noNumber));
+  if (!usable.length) return unclear({ ...s, step: "ask_reading" }, ctx);
   const [first, ...rest] = usable;
   if (first.value.kind === "ambiguous") return retry({ ...s, step: "ask_reading", pending: first.param ? { param: first.param, value: null, unit: null } : s.pending }, ctx, line(L.ambiguous));
   if (first.value.kind === "none") {
@@ -483,7 +510,7 @@ function setParam(s: Session, param: Param, ctx: Ctx): Reply {
 
 function setUnit(s: Session, unit: Unit, ctx: Ctx): Reply {
   if (!s.pending?.param || s.pending.value === null) return goto(s, ctx, "ask_reading");
-  if (!UNITS_FOR[s.pending.param].includes(unit)) return retry(s, ctx, line(L.notHeard));
+  if (!UNITS_FOR[s.pending.param].includes(unit)) return unclear(s, ctx);
   return goto({ ...s, pending: { ...s.pending, unit } }, ctx, "confirm_reading");
 }
 

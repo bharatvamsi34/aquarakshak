@@ -16,6 +16,20 @@ export const NO = [
   "కాదు", "కాదండి", "కాదు కాదు", "లేదు", "లేదండి", "వద్దు", "వద్దండి", "తప్పు", "no", "nope", "wrong", "kaadu", "ledu", "vaddu", "నో",
 ];
 
+/** Follow-up "are the prawns eating well now?": natural answers, not only yes/no. Live test 29 Nov: "మేత బాగా తింటున్నాయి". */
+export const FEEDING_BETTER = [
+  "తింటున్నాయి", "తింటున్నాయ్", "తింటున్నవి", "తింటుంది", "తింటున్నాయండి", "తినేస్తున్నాయి", "తింటున్నారు",
+  "బాగా తింటున్నాయి", "మెరుగైంది", "మెరుగుపడింది", "మెరుగయ్యింది", "బాగుంది", "బాగానే ఉంది", "బాగా ఉంది", "పర్వాలేదు",
+  "tintunnayi", "tintunnai", "tintunnay", "tintunnaayi", "tintunnavi", "baaga tintunnayi", "baga tintunnayi",
+  "eating", "eating well", "eating now", "improved", "better", "fine now", "good now",
+];
+export const FEEDING_WORSE = [
+  "తినడం లేదు", "తినట్లేదు", "తినటం లేదు", "తినడంలేదు", "తినటంలేదు", "తింటలేవు", "తినలేదు", "తినవు", "తక్కువగా తింటున్నాయి",
+  "తక్కువ", "మెరుగుపడలేదు", "మెరుగు కాలేదు", "మెరుగవలేదు", "అలాగే ఉంది", "అలానే ఉంది", "మారలేదు", "ఇంకా లేదు",
+  "tinadam ledu", "tinatledu", "tinatle", "tintaledu", "taggindi", "takkuva",
+  "not eating", "not improved", "no improvement", "still not", "same as before", "less", "worse",
+];
+
 export const POND_NOUNS = ["చెరువు", "చెరువులో", "చెరువుకు", "చేరువు", "cheruvu", "pond", "పాండ్", "పాండు", "tank", "ట్యాంక్", "ట్యాంకు", "ట్యాంకులో", "గుంట"];
 
 export const ORDINALS: Record<number, string[]> = {

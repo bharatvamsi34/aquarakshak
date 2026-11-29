@@ -105,7 +105,7 @@ export function useConversation(o: ConversationOptions) {
       const s = base ?? session.current;
       if (!s) return;
       if (farmer) {
-        const gloss = farmer.gloss ?? glossFarmer(farmer.text, opts.current.ctx().ponds);
+        const gloss = farmer.gloss ?? glossFarmer(farmer.text, opts.current.ctx().ponds, s.step);
         push({ who: "farmer", text: farmer.text, source: farmer.source, before: s, gloss });
       }
       const r = step(s, input, opts.current.ctx());

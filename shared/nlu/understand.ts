@@ -4,7 +4,7 @@
 import type { Param, Unit } from "../types.ts";
 import { findAll, findWord, hasAny, normalize } from "./text.ts";
 import {
-  CARDINALS, INTENT_WORDS, KG_WORDS, NO, ORDINAL_ENDINGS, ORDINALS, PARAM_WORDS, POND_NOUNS, SIDES, SYMPTOMS, UNIT_WORDS, YES_STRONG, YES_WEAK,
+  CARDINALS, FEEDING_BETTER, FEEDING_WORSE, INTENT_WORDS, KG_WORDS, NO, ORDINAL_ENDINGS, ORDINALS, PARAM_WORDS, POND_NOUNS, SIDES, SYMPTOMS, UNIT_WORDS, YES_STRONG, YES_WEAK,
 } from "./lexicon.ts";
 import { readSingleValue, scanNumbers, type ValueRead } from "./numbers.ts";
 
@@ -34,6 +34,16 @@ export function yesNo(text: string): YesNo {
   if (no) return "no";
   if (yes) return "yes";
   if (weak) return "weak_yes";
+  return null;
+}
+
+// ---------- feeding (follow-up) ----------
+
+/** "Are the prawns eating well now?" answered in the farmer's own words. Worse words win: "eating, but less" is not better. */
+export function detectFeeding(text: string): "better" | "worse" | null {
+  const norm = normalize(text);
+  if (hasAny(norm, FEEDING_WORSE)) return "worse";
+  if (hasAny(norm, FEEDING_BETTER)) return "better";
   return null;
 }
 
