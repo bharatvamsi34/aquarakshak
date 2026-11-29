@@ -100,6 +100,22 @@ If Sarvam fails (credits run out, rate limit, service down), listening switches 
 to the recorded clips, and the badge says "Sarvam unavailable". Sarvam is tried again after 30 seconds, then after
 longer waits (up to 5 minutes) if it keeps failing; the badge clears when it works again.
 
+## Demo sessions (not a login)
+
+Several people can try the live link at once without seeing each other's data. The first time a browser opens
+the app, it makes a random 128-bit **anonymous visitor ID**, keeps it in local storage, and sends it with every
+request (`X-Visitor-Id`). The server keeps everything per visitor ID: ponds, diary, readings, follow-ups,
+technician summaries, After-the-call steps, **Reset demo** and the **demo clock** (Simulate next day).
+
+- **This ID is a demo session marker, not a login.** It is not an account, it names no one, and it needs no
+  personal data. Anyone who has the ID in their browser sees that demo farm.
+- A new visitor gets the sample farm. Clearing the site's data in the browser starts a fresh one.
+- Requests with a missing or malformed ID are rejected (400).
+- Data is deleted after **7 days without a visit**. At most 2,000 demo farms are kept; past that, the
+  longest-idle one is deleted first.
+- The technician summary is shared as **plain text** (share sheet or copy), never as a link, so it reads the
+  same on the technician's phone.
+
 ## Environment variables
 
 All optional. See [.env.example](.env.example).
@@ -158,7 +174,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **128 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **139 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
   persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
@@ -180,7 +196,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   quality depends on the phone's Google speech engine.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
-- One farm, no login, no multi-user sync. Dates use a demo clock (Simulate next day).
+- One demo farm per browser (anonymous visitor ID, see Demo sessions), no login, no sync between a farmer's devices. Dates use a demo clock (Simulate next day).
 - The Sarvam adapter is tested against a fake network and was tested live on Android Chrome (29 Nov).
 - Uploading or transcribing the technician's call recording is out of scope (roadmap).
 
