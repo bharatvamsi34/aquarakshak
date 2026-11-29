@@ -24,8 +24,8 @@ export interface HomeProps {
 const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const weekdayEn = (date: string) => new Date(dayIso(date)).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-/** The demo date, always visible, with the button that moves it on: the follow-up is a next-day check-in. */
-function DemoDate({ today, offset, onNextDay, busy }: { today: string; offset: number; onNextDay: () => void; busy: boolean }) {
+/** The demo date, always visible at the top. Moving it on is in Demo tools, at the bottom. */
+function DemoDate({ today, offset }: { today: string; offset: number }) {
   return (
     <div className="demo-date" role="status" aria-label="Demo date">
       <span className="te-pair">
@@ -35,9 +35,6 @@ function DemoDate({ today, offset, onNextDay, busy }: { today: string; offset: n
           {offset > 0 ? ` · ${offset} day${offset === 1 ? "" : "s"} ahead` : ""}
         </span>
       </span>
-      <button type="button" className="next-day-btn" onClick={onNextDay} disabled={busy}>
-        <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
-      </button>
     </div>
   );
 }
@@ -47,7 +44,7 @@ export function Home(p: HomeProps) {
   const today = p.config?.today ?? null;
   return (
     <main className="screen home">
-      {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} onNextDay={p.onNextDay} busy={p.busy} />}
+      {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} />}
       <section className="mic-zone">
         <button type="button" className="mic-big" onClick={p.onMic} aria-label="Tap and speak">
           <MicIcon />
@@ -77,8 +74,8 @@ export function Home(p: HomeProps) {
             <div key={pond.id} className="pond-slot">
               <PondCard pond={pond} selected={pond.id === p.selectedPondId} onSelect={() => p.onSelectPond(pond.id)} />
               {pond.id === p.selectedPondId && <TechChecklist pondId={pond.id} />}
-              <button type="button" className="link-btn" onClick={() => p.onOpenDiary(pond.id)}>
-                <span lang="te">డైరీ చూడండి</span> <span className="en">Open diary</span>
+              <button type="button" className="diary-btn" onClick={() => p.onOpenDiary(pond.id)}>
+                <span lang="te">📖 డైరీ చూడండి</span> <span className="en">Open diary</span>
               </button>
             </div>
           ))}
@@ -121,18 +118,27 @@ export function Home(p: HomeProps) {
         )}
       </section>
 
-      <section className="demo-controls" aria-label="Demo controls">
-        <Te as="h3" te="డెమో నియంత్రణలు" en={`Demo controls · demo date ${p.config?.today ?? ""}`} />
+      <details className="demo-tools">
+        <summary>
+          <span lang="te">డెమో సాధనాలు</span> <span className="en">Demo tools (for testing)</span>
+        </summary>
+        <Te
+          te="తర్వాతి రోజు నొక్కితే డెమో తేదీ ఒక రోజు ముందుకు వెళ్తుంది, కాబట్టి మరుసటి రోజు ఫాలో-అప్ చూడవచ్చు."
+          en="Simulate next day moves the demo date forward one day, so you can try the next-day follow-up."
+          className="demo-tools-note"
+        />
         <div className="row">
-          <button type="button" onClick={p.onNextDay} disabled={p.busy}>
-            <span lang="te">తర్వాతి రోజు</span> <span className="en">Simulate next day</span>
+          <button type="button" className="next-day-btn" onClick={p.onNextDay} disabled={p.busy}>
+            <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
           </button>
           <button type="button" onClick={p.onResetDemo} disabled={p.busy}>
             <span lang="te">డెమో రీసెట్</span> <span className="en">Reset demo</span>
           </button>
         </div>
-        <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips (one-time setup, not part of the demo)</a>
-      </section>
+        {p.config?.recorder && (
+          <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips (one-time setup, not part of the demo)</a>
+        )}
+      </details>
     </main>
   );
 }

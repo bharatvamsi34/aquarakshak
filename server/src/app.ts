@@ -83,6 +83,7 @@ export function createApp(deps: AppDeps) {
       sarvamKeySet: Boolean(config.sarvamApiKey),
       today: v.clock.today(),
       dayOffset: v.clock.offsetDays,
+      recorder: config.recorder,
     };
     res.json(body);
   });

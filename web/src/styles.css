@@ -120,6 +120,22 @@ h1, h2, h3 { margin: 0; }
 .demo-date .en strong { font-weight: 700; }
 .next-day-btn { font-weight: 700; }
 .followup-hint { display: grid; gap: 6px; margin-bottom: 6px; padding: 8px 10px; border-radius: 10px; background: #fff8e6; font-size: .9rem; }
+.bottom-nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: grid; grid-template-columns: repeat(3, 1fr);
+  max-width: 560px; margin: 0 auto;
+  background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+}
+.nav-tab { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 8px 4px; min-height: 60px; border: 0; border-radius: 0; background: none; font-size: .8rem; }
+.nav-tab .en { font-size: .7rem; }
+.nav-tab.active { color: var(--accent, #0b6e75); font-weight: 700; box-shadow: inset 0 3px 0 currentColor; }
+.nav-icon { font-size: 1.2rem; line-height: 1; }
+.app-root { padding-bottom: 76px; }
+.diary-picker { display: grid; gap: 10px; }
+.diary-btn { width: 100%; margin-top: 6px; padding: 12px; border-radius: 12px; font-weight: 700; display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+.demo-tools { border-top: 1px dashed var(--line); padding-top: 10px; }
+.demo-tools > summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.demo-tools[open] { display: grid; gap: 8px; }
+.demo-tools-note { font-size: .85rem; }
 .demo-controls { border-top: 1px dashed var(--line); padding-top: 12px; display: grid; gap: 8px; }
 .demo-controls h3 .te { font-size: .9rem; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -194,6 +210,8 @@ h1, h2, h3 { margin: 0; }
 .r-main small { color: var(--muted); font-weight: 400; }
 .r-status { font-size: .8rem; display: flex; gap: 6px; flex-wrap: wrap; }
 .source { margin: 8px 0 0; font-size: .78rem; }
+.label-kind { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; opacity: .85; }
+.mpeda-box { margin-top: 10px; display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: #f4f8fb; font-size: .85rem; }
 .source a { color: var(--brand-2); font-weight: 700; }
 
 /* Dock */

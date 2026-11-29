@@ -57,6 +57,8 @@ export interface AppConfig {
   sarvamKeySet: boolean;
   today: string; // demo date, YYYY-MM-DD
   dayOffset: number;
+  /** The clip recorder is on (npm run record, the developer's own machine). Never on the live site. */
+  recorder: boolean;
 }
 
 export interface DiaryItem {

@@ -12,6 +12,7 @@ interface ClipRow {
 export function Recorder({ onHome }: { onHome: () => void }) {
   const [clips, setClips] = useState<ClipRow[]>([]);
   const [canSave, setCanSave] = useState(false);
+  const [loaded, setLoaded] = useState(false);
   const [have, setHave] = useState<Record<string, string>>({});
   const [active, setActive] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
@@ -26,6 +27,7 @@ export function Recorder({ onHome }: { onHome: () => void }) {
     setClips(list.clips);
     setCanSave(list.recorder);
     setHave(m.clips);
+    setLoaded(true);
   };
   useEffect(() => {
     void refresh();
@@ -69,6 +71,16 @@ export function Recorder({ onHome }: { onHome: () => void }) {
 
   const shown = clips.filter((c) => filter === "all" || !have[c.id]);
   const done = clips.filter((c) => have[c.id]).length;
+
+  // On the live site the recorder is off: a short note, not a tool the public could poke at.
+  if (loaded && !canSave) {
+    return (
+      <main className="screen recorder">
+        <button type="button" className="link-btn" onClick={onHome}>← Home</button>
+        <p className="en">Recording voice clips is off on this site. It is a one-time setup step, done on the developer's own computer.</p>
+      </main>
+    );
+  }
 
   return (
     <main className="screen recorder">

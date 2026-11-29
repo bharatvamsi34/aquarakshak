@@ -7,6 +7,7 @@ import { SafetyNotice } from "./components/SafetyNotice.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Conversation } from "./screens/Conversation.tsx";
 import { Recorder } from "./screens/Recorder.tsx";
+import { BottomNav, DiaryPicker, navTab } from "./components/BottomNav.tsx";
 import { Diary } from "./screens/Diary.tsx";
 import { Summary } from "./screens/Summary.tsx";
 import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
@@ -19,12 +20,14 @@ type Screen =
   | { name: "home" }
   | { name: "conversation"; key: number; mode: Mode; pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }
   | { name: "diary"; pondId: string }
+  | { name: "diaryPick" }
   | { name: "summary"; pondId: string; diaryId: number | null; back?: "diary" | "home" }
   | { name: "record" };
 
 const fromHash = (): Screen => (window.location.hash === "#/record" ? { name: "record" } : { name: "home" });
 
 const DAY_MS = 86_400_000;
+
 
 export function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
@@ -204,6 +207,23 @@ export function App() {
       )}
 
       {screen.name === "record" && <Recorder onHome={goHome} />}
+
+      {screen.name === "diaryPick" && (
+        <DiaryPicker
+          ponds={ponds}
+          onPick={(pondId) => {
+            setSelectedPondId(pondId);
+            setScreen({ name: "diary", pondId });
+          }}
+        />
+      )}
+
+      <BottomNav
+        active={navTab(screen)}
+        onHome={goHome}
+        onDiary={() => setScreen(selectedPondId ? { name: "diary", pondId: selectedPondId } : { name: "diaryPick" })}
+        onAfterCall={() => openConversation("aftercall", { pondId: selectedPondId, listenFirst: false })}
+      />
 
       <footer className="footer">
         <SafetyNotice />
