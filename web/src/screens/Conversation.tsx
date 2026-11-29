@@ -3,6 +3,7 @@ import type { ChecklistItem, Mode, Step } from "../../../shared/engine/conversat
 import type { Concern, PondOverview } from "../../../shared/types.ts";
 import type { Ctx } from "../../../shared/engine/conversation.ts";
 import { DEMO_PHRASES } from "../conversation/demoPhrases.ts";
+import { cannotListen } from "../../../shared/speech/lines.ts";
 import { useConversation, type Source, type Turn } from "../conversation/useConversation.ts";
 import { GuidancePanel } from "../components/GuidancePanel.tsx";
 import { TechChecklist } from "../components/TechChecklist.tsx";
@@ -47,7 +48,7 @@ const FAILURE_TEXT: Record<ListenFailure, { te: string; en: string }> = {
     en: "No internet: speech recognition needs a connection. Your saved data is safe. Demo mode is on until the connection returns.",
   },
   network: { te: "మాటల సేవ అందుబాటులో లేదు. మీ డేటా సురక్షితంగా ఉంది.", en: "The speech service could not be reached. Your saved data is safe. Demo mode is on." },
-  unavailable: { te: "ఈ బ్రౌజర్‌లో మాటలు గుర్తించే సౌకర్యం లేదు.", en: "This browser has no speech recognition. Demo mode is on: use Chrome for voice." },
+  unavailable: { te: cannotListen().te, en: cannotListen().en },
   error: { te: "మైక్ ప్రారంభం కాలేదు.", en: "The microphone could not start. Demo mode is on." },
   no_speech: { te: "వినబడలేదు.", en: "Nothing heard." },
   aborted: { te: "ఆపేశారు.", en: "Stopped." },

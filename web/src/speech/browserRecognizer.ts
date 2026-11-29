@@ -4,6 +4,9 @@
 //  - Chrome gives no clear error when offline (Android said "aborted") or when the mic is blocked
 //    (Android returned nothing): check both ourselves
 //  - rapid taps wedged the recogniser (card H5): explicit phases; taps while starting/stopping are ignored
+//  - Brave (and some other Chromium browsers) have the API but cannot listen: Brave blocks Google's speech
+//    service, so every turn ended at once with nothing heard. Detect Brave, and any browser whose recognition
+//    ends at once twice in a row, and report "unavailable" instead of "could not hear you" forever.
 //  - Windows stopped listening after a 2-second pause (card E5): on desktop, listen continuously and end
 //    ~2.5 s after the last word instead. Android keeps single-phrase mode (its continuous mode repeats results).
 
@@ -31,6 +34,13 @@ export const PAUSE_MS = 2500;
 export const NO_SPEECH_MS = 8000;
 /** Hard limit for one answer. */
 export const MAX_MS = 20000;
+/** Recognition that ends faster than this with nothing heard and no error did not really listen. */
+export const QUICK_END_MS = 1200;
+/** After this many such turns in a row, the browser is reported as unable to listen. */
+export const QUICK_ENDS_LIMIT = 2;
+
+/** Brave exposes navigator.brave; its speech recognition never returns anything. */
+export const isBrave = (): boolean => typeof navigator !== "undefined" && !!(navigator as { brave?: unknown }).brave;
 
 const Ctor = (): (new () => SR) | null => {
   const w = window as unknown as { SpeechRecognition?: new () => SR; webkitSpeechRecognition?: new () => SR };
@@ -52,6 +62,7 @@ export class BrowserRecognizer implements Recognizer {
   private _phase: Phase = "idle";
   private stopRequested = false;
   private aborted = false;
+  private quickEnds = 0;
   readonly continuous: boolean;
 
   constructor(opts: { continuous?: boolean } = {}) {
@@ -62,8 +73,9 @@ export class BrowserRecognizer implements Recognizer {
     return this._phase;
   }
 
+  /** False when there is no recognition, or the browser is known not to listen (Brave, or quick ends). */
   available(): boolean {
-    return Ctor() !== null;
+    return Ctor() !== null && !isBrave() && this.quickEnds < QUICK_ENDS_LIMIT;
   }
 
   busy(): boolean {
@@ -73,6 +85,8 @@ export class BrowserRecognizer implements Recognizer {
   async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
     const C = Ctor();
     if (!C) return { ok: false, reason: "unavailable" };
+    if (isBrave()) return { ok: false, reason: "unavailable", detail: "brave" };
+    if (this.quickEnds >= QUICK_ENDS_LIMIT) return { ok: false, reason: "unavailable", detail: "ends at once" };
     if (this._phase !== "idle") return { ok: false, reason: "busy" };
     this._phase = "starting";
     this.stopRequested = false;
@@ -92,6 +106,7 @@ export class BrowserRecognizer implements Recognizer {
       let interim = "";
       let error: string | null = null;
       let pauseTimer = 0;
+      let startedAt = 0;
       const stopNow = () => {
         if (this._phase === "listening") {
           this._phase = "stopping";
@@ -102,6 +117,7 @@ export class BrowserRecognizer implements Recognizer {
       const guard = window.setTimeout(stopNow, MAX_MS);
 
       rec.onstart = () => {
+        startedAt = performance.now();
         this._phase = "listening";
         if (this.stopRequested) stopNow();
       };
@@ -128,6 +144,9 @@ export class BrowserRecognizer implements Recognizer {
         window.clearTimeout(pauseTimer);
         this.rec = null;
         const text = (finalText || interim).trim();
+        const quick = !text && !error && !this.aborted && !this.stopRequested && performance.now() - startedAt < QUICK_END_MS;
+        this.quickEnds = quick ? this.quickEnds + 1 : text ? 0 : this.quickEnds;
+        if (this.quickEnds >= QUICK_ENDS_LIMIT) return resolve(this.idle({ ok: false, reason: "unavailable", detail: "ends at once" }));
         void this.classify(text, error).then((r) => resolve(this.idle(r)));
       };
       try {

@@ -308,6 +308,16 @@ export function followupIntro(p: PondName, openedAt: string, summaryTe: string, 
   );
 }
 
+/** Said when the browser has no working speech recognition (Brave, Firefox): answer by buttons, or use Chrome. */
+export function cannotListen(): Line {
+  return plain(
+    "cannot_listen",
+    "ఈ బ్రౌజర్ మీ మాట వినలేదు. జవాబు కోసం కింద ఉన్న బటన్లు నొక్కండి. మాట్లాడి చెప్పడానికి ఈ పేజీని Chrome లో తెరవండి.",
+    "This browser cannot listen to your voice. Tap the buttons below to answer, or open this page in Chrome to speak.",
+    "info",
+  );
+}
+
 /** A Telugu+English pair that is not spoken from a clip (farmer's own words, sample text). */
 export function plain(id: string, te: string, en: string, tone?: Line["tone"]): Line {
   return { id, te, en, parts: [{ te }], tone };

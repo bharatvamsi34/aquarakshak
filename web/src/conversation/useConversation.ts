@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { start, step, type ChecklistItem, type Ctx, type Effect, type Input, type Mode, type Reply, type Session } from "../../../shared/engine/conversation.ts";
-import type { Line } from "../../../shared/speech/lines.ts";
+import { cannotListen, type Line } from "../../../shared/speech/lines.ts";
 import type { Concern } from "../../../shared/types.ts";
 import { api } from "../api.ts";
 import type { ListenFailure, Recognizer, Speaker } from "../speech/types.ts";
@@ -33,7 +33,7 @@ export function useConversation(o: ConversationOptions) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [status, setStatus] = useState<Status>("idle");
   const [interim, setInterim] = useState("");
-  const [failure, setFailure] = useState<ListenFailure | null>(null);
+  const [failure, setFailure] = useState<ListenFailure | null>(o.recognizer.available() ? null : "unavailable");
   const [demo, setDemo] = useState(!o.recognizer.available());
 
   const session = useRef<Session | null>(null);
@@ -65,6 +65,7 @@ export function useConversation(o: ConversationOptions) {
       // Service failure: say so clearly, keep everything, offer the labelled demo mode.
       setFailure(res.reason);
       setDemo(true);
+      if (res.reason === "unavailable") await tellCannotListen();
       return;
     }
     await apply({ type: "nothing_heard" }, null);
@@ -124,6 +125,16 @@ export function useConversation(o: ConversationOptions) {
     [],
   );
 
+  /** The browser cannot listen: say so in the conversation itself (Telugu and English), once. */
+  const toldCannotListen = useRef(false);
+  const tellCannotListen = async () => {
+    if (toldCannotListen.current) return;
+    toldCannotListen.current = true;
+    const l = cannotListen();
+    push({ who: "app", lines: [l] });
+    await speak([l]);
+  };
+
   const speak = async (lines: Line[]) => {
     if (!lines.length || !alive.current) return;
     setStatus("speaking");
@@ -141,6 +152,7 @@ export function useConversation(o: ConversationOptions) {
     void (async () => {
       if (o.listenFirst && !demoRef.current) return void listen();
       await speak(first.say);
+      if (!opts.current.recognizer.available()) await tellCannotListen();
       if (first.listen && !demoRef.current) void listen();
     })();
     return () => {

@@ -40,7 +40,7 @@ class FakeSR {
   }
 }
 
-const env = { onLine: true, permission: "granted", ua: "Mozilla/5.0 (Windows NT 10.0) Chrome/158" };
+const env = { onLine: true, permission: "granted", ua: "Mozilla/5.0 (Windows NT 10.0) Chrome/158", brave: false };
 const g = globalThis as Record<string, unknown>;
 g.window = globalThis;
 g.webkitSpeechRecognition = FakeSR;
@@ -49,6 +49,7 @@ Object.defineProperty(globalThis, "navigator", {
   value: {
     get onLine() { return env.onLine; },
     get userAgent() { return env.ua; },
+    get brave() { return env.brave ? { isBrave: async () => true } : undefined; },
     permissions: { query: async () => ({ state: env.permission }) },
   },
 });
@@ -60,6 +61,7 @@ beforeEach(() => {
   env.onLine = true;
   env.permission = "granted";
   env.ua = "Mozilla/5.0 (Windows NT 10.0) Chrome/158";
+  env.brave = false;
   FakeSR.last = null;
 });
 
@@ -148,4 +150,50 @@ test("our own abort is not mistaken for a network failure", async () => {
   await flush();
   r.abort();
   assert.deepEqual(await p, { ok: false, reason: "aborted" });
+});
+
+// ---- Brave has the API but cannot listen (live test, 29 Nov: it kept saying "could not hear") ----
+
+test("Brave: reported as unable to listen, never as 'could not hear you'", async () => {
+  env.brave = true;
+  const r = new BrowserRecognizer();
+  assert.equal(r.available(), false);
+  const before = FakeSR.created;
+  assert.deepEqual(await r.listen(), { ok: false, reason: "unavailable", detail: "brave" });
+  assert.equal(FakeSR.created, before, "recognition is not even started");
+});
+
+test("any browser whose recognition ends at once twice in a row is reported as unable to listen", async () => {
+  const r = new BrowserRecognizer({ continuous: false });
+  const endAtOnce = async () => {
+    const p = r.listen();
+    await flush();
+    await flush();
+    FakeSR.last!.stop(); // ended by the browser itself, nothing heard, no error
+    return p;
+  };
+  assert.equal((await endAtOnce()).reason, "no_speech");
+  assert.deepEqual(await endAtOnce(), { ok: false, reason: "unavailable", detail: "ends at once" });
+  assert.equal(r.available(), false);
+});
+
+test("a real answer resets the count: one quick end does not mark the browser as unable", async () => {
+  const r = new BrowserRecognizer({ continuous: false });
+  let p = r.listen();
+  await flush();
+  await flush();
+  FakeSR.last!.stop();
+  await p;
+  p = r.listen();
+  await flush();
+  await flush();
+  FakeSR.last!.say("అవును");
+  FakeSR.last!.stop();
+  assert.deepEqual(await p, { ok: true, text: "అవును" });
+  p = r.listen();
+  await flush();
+  await flush();
+  FakeSR.last!.stop();
+  assert.equal(((await p) as { reason: string }).reason, "no_speech");
+  assert.equal(r.available(), true);
 });
