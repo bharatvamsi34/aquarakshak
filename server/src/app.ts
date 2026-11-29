@@ -5,7 +5,10 @@ import type { Db } from "./db.ts";
 import { ensureVisitor, nextDay, parseVisitorId, purgeIdleVisitors, resetVisitor, VISITOR_HEADER, type Visitor } from "./visitors.ts";
 import type { ServerConfig } from "./config.ts";
 import * as repo from "./repo.ts";
-import { HttpError } from "./errors.ts";
+import { HttpError, LimitError } from "./errors.ts";
+import { audioSeconds } from "./audio.ts";
+import { ipKey, msUntilIstMidnight, PER_IP, PER_VISITOR, RateLimiter, takeDaily } from "./limits.ts";
+import { MAX_STT_BYTES, MAX_STT_SECONDS, MAX_TTS_CHARS } from "../../shared/speech/limits.ts";
 import { saveFollowup, saveSession, saveTechStep, techSteps, tickTechStep } from "./records.ts";
 import { followupFrom, sessionFrom } from "./validate.ts";
 import { clipExt, isClipId, saveClip } from "./clips.ts";
@@ -36,6 +39,8 @@ export function createApp(deps: AppDeps) {
 
   const app = express();
   app.disable("x-powered-by");
+  // Behind Render's proxy the visitor's address is in X-Forwarded-For; trust only that many hops.
+  if (config.trustProxy > 0) app.set("trust proxy", config.trustProxy);
   app.use(express.json({ limit: "100kb" }));
 
   // Every API request carries the browser's anonymous visitor id. It scopes everything: ponds, diary,
@@ -169,9 +174,28 @@ export function createApp(deps: AppDeps) {
     return sarvam;
   };
 
-  app.post("/api/speech/stt", express.raw({ type: ["audio/*", "video/webm"], limit: "3mb" }), async (req, res) => {
+  // Spending guards (limits.ts): per visitor and per IP, then one global daily cap.
+  const perVisitor = new RateLimiter(PER_VISITOR);
+  const perIp = new RateLimiter(PER_IP);
+  const rateLimit = (req: Request, res: Response) => {
+    const now = realNow();
+    const wait = Math.max(perVisitor.take(visitorOf(res).id, now), perIp.take(ipKey(req.ip), now));
+    if (wait) throw new LimitError(wait, "rate");
+  };
+  const dailyCap = () => {
+    const now = realNow();
+    if (!takeDaily(db, config.sarvamDailyCap, now)) throw new LimitError(msUntilIstMidnight(now), "daily");
+  };
+
+  app.post("/api/speech/stt", express.raw({ type: ["audio/*", "video/webm"], limit: MAX_STT_BYTES }), async (req, res) => {
     const o = needKey();
+    rateLimit(req, res);
     if (!Buffer.isBuffer(req.body) || req.body.length < 200) throw new HttpError(400, "no audio received");
+    // the length is read from the audio itself, never from what the browser says
+    const seconds = audioSeconds(req.body);
+    if (seconds === null) throw new HttpError(415, "audio format not recognised");
+    if (seconds > MAX_STT_SECONDS) throw new HttpError(413, `audio longer than ${MAX_STT_SECONDS} seconds`);
+    dailyCap();
     const text = await sarvamStt(o, req.body, String(req.headers["content-type"] ?? "audio/webm"));
     res.json({ text });
   });
@@ -179,9 +203,13 @@ export function createApp(deps: AppDeps) {
   app.post("/api/speech/tts", async (req, res) => {
     const o = needKey();
     const text = (req.body as { text?: unknown })?.text;
-    if (typeof text !== "string" || !text.trim() || text.length > 600) throw new HttpError(400, "text must be 1 to 600 characters");
+    if (typeof text !== "string" || !text.trim()) throw new HttpError(400, "text is required");
+    if (text.length > MAX_TTS_CHARS) throw new HttpError(413, `text longer than ${MAX_TTS_CHARS} characters`);
+    // a line already spoken costs nothing: served from the cache without touching any limit
     let audio = ttsCache.get(text);
     if (!audio) {
+      rateLimit(req, res);
+      dailyCap();
       audio = await sarvamTts(o, text);
       ttsCache.set(text, audio);
     }
@@ -228,7 +256,10 @@ export function createApp(deps: AppDeps) {
   }
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
-    const status = err instanceof HttpError ? err.status : 500;
+    // body-parser errors (e.g. 413 too large) carry their own 4xx status
+    const own = (err as { status?: unknown })?.status;
+    const status = err instanceof HttpError ? err.status : typeof own === "number" && own >= 400 && own < 500 ? own : 500;
+    if (err instanceof LimitError) res.set("retry-after", String(Math.ceil(err.retryAfterMs / 1000)));
     if (status === 500) console.error(err);
     res.status(status).json({ error: err instanceof Error && status !== 500 ? err.message : "internal error" });
   });

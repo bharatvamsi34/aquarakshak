@@ -86,6 +86,11 @@ CREATE TABLE IF NOT EXISTS tech_steps (
   done_at TEXT,
   FOREIGN KEY (visitor_id, pond_id) REFERENCES ponds(visitor_id, id) ON DELETE CASCADE
 );
+-- Sarvam requests per IST day, for the global daily cap (server-wide, not per visitor).
+CREATE TABLE IF NOT EXISTS sarvam_usage (
+  day TEXT PRIMARY KEY,
+  count INTEGER NOT NULL
+);
 CREATE INDEX IF NOT EXISTS idx_visitors_last_seen ON visitors(last_seen);
 CREATE INDEX IF NOT EXISTS idx_feed_pond ON feed_logs(visitor_id, pond_id, date);
 CREATE INDEX IF NOT EXISTS idx_readings_pond ON readings(visitor_id, pond_id, param, taken_at);

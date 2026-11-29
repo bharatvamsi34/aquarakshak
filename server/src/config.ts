@@ -2,6 +2,7 @@
 // the client learns only whether a key is set.
 
 import { resolve } from "node:path";
+import { DEFAULT_DAILY_CAP } from "./limits.ts";
 
 export interface ServerConfig {
   port: number;
@@ -14,7 +15,16 @@ export interface ServerConfig {
   /** Local clip recording (npm run record). Off in Docker. */
   recorder: boolean;
   clipsDir: string;
+  /** Most Sarvam requests (listening + speaking) per IST day, for the whole server. 0 turns Sarvam off. */
+  sarvamDailyCap: number;
+  /** How many proxies sit in front of the server (Render: 1). Needed to see the visitor's real IP. */
+  trustProxy: number;
 }
+
+const intEnv = (v: string | undefined, def: number) => {
+  const n = Number((v ?? "").trim());
+  return (v ?? "").trim() !== "" && Number.isInteger(n) && n >= 0 ? n : def;
+};
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] = []): ServerConfig {
   const key = env.SARVAM_API_KEY?.trim() || null;
@@ -31,5 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env, argv: string[] 
     speechProvider,
     recorder: argv.includes("--recorder"),
     clipsDir: env.CLIPS_DIR || resolve("web", "public", "audio", "te"),
+    sarvamDailyCap: intEnv(env.SARVAM_DAILY_CAP, DEFAULT_DAILY_CAP),
+    trustProxy: intEnv(env.TRUST_PROXY, 0),
   };
 }
