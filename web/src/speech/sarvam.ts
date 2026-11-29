@@ -3,10 +3,11 @@
 
 import type { Line } from "../../../shared/speech/lines.ts";
 import type { ListenResult, Recognizer, Speaker, VoiceMode } from "./types.ts";
-import { RetryGate } from "./retry.ts";
+import { RetryGate, retryAfterMs } from "./retry.ts";
+import { MAX_STT_SECONDS, MAX_TTS_CHARS } from "../../../shared/speech/limits.ts";
 import { withVisitor } from "../visitor.ts";
 
-const MAX_MS = 25_000; // Sarvam REST accepts up to 30 s
+const MAX_MS = Math.min(25_000, MAX_STT_SECONDS * 1000); // the server refuses more than 30 s
 const SILENCE_MS = 1500;
 const NO_SPEECH_MS = 7000;
 
@@ -55,7 +56,11 @@ export class SarvamRecognizer implements Recognizer {
     } catch {
       return { ok: false, reason: navigator.onLine ? "network" : "offline" };
     }
-    if (!res.ok) return { ok: false, reason: "network", detail: `server ${res.status}` };
+    // a spending limit (429 + Retry-After), too-long audio or Sarvam itself failing: all mean "use browser listening"
+    if (!res.ok) {
+      const wait = retryAfterMs(res);
+      return { ok: false, reason: "network", detail: `server ${res.status}`, ...(wait ? { retryAfterMs: wait } : {}) };
+    }
     const { text } = (await res.json()) as { text: string };
     return text ? { ok: true, text } : { ok: false, reason: "no_speech" };
   }
@@ -65,7 +70,8 @@ export class SarvamRecognizer implements Recognizer {
     this.discard = false;
     return new Promise((resolve) => {
       const type = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
-      const rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined);
+      // 32 kbps Opus is clear for speech and keeps a 25 s answer near 100 KB
+      const rec = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: 32_000 });
       this.rec = rec;
       const chunks: Blob[] = [];
       const ctx = new AudioContext();
@@ -148,20 +154,25 @@ export class SarvamSpeaker implements Speaker {
         await this.fallback.speak([l]);
         continue;
       }
-      if (!this.gate.canTry()) {
+      const text = l.parts.map((p) => p.te).join(" ");
+      // too long to send (the server would refuse it), or Sarvam is resting after a failure or a limit
+      if (text.length > MAX_TTS_CHARS || !this.gate.canTry()) {
         await this.fallback.speak([l]);
         continue;
       }
-      const text = l.parts.map((p) => p.te).join(" ");
+      let wait = 0;
       try {
-        const res = await fetch("/api/speech/tts", { method: "POST", headers: withVisitor({ "content-type": "application/json" }), body: JSON.stringify({ text: text.slice(0, 600) }) });
-        if (!res.ok) throw new Error(String(res.status));
+        const res = await fetch("/api/speech/tts", { method: "POST", headers: withVisitor({ "content-type": "application/json" }), body: JSON.stringify({ text }) });
+        if (!res.ok) {
+          wait = retryAfterMs(res);
+          throw new Error(String(res.status));
+        }
         const url = URL.createObjectURL(await res.blob());
         if (this.gate.ok()) this.onRecover?.();
         await this.play(url);
         URL.revokeObjectURL(url);
       } catch {
-        if (this.gate.fail()) this.onFail?.();
+        if (this.gate.fail(wait)) this.onFail?.();
         await this.fallback.speak([l]);
       }
     }

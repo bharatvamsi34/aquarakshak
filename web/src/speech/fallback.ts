@@ -55,7 +55,7 @@ export class FallbackRecognizer implements Recognizer {
       return result;
     }
     if (SERVICE_FAILURES.includes(result.reason) && this.backup.available()) {
-      if (this.gate.fail()) this.onSwitch?.();
+      if (this.gate.fail(result.retryAfterMs)) this.onSwitch?.();
       // The farmer's words were lost with the failed request: the conversation asks them to say it again,
       // and listening uses browser speech until the wait is over.
       return { ok: false, reason: "no_speech", detail: `sarvam failed (${result.detail ?? result.reason}); using browser speech` };

@@ -2,7 +2,7 @@ import type { Line } from "../../../shared/speech/lines.ts";
 
 export type ListenFailure = "no_speech" | "not_allowed" | "offline" | "network" | "unavailable" | "aborted" | "busy" | "error";
 
-export type ListenResult = { ok: true; text: string } | { ok: false; reason: ListenFailure; detail?: string };
+export type ListenResult = { ok: true; text: string } | { ok: false; reason: ListenFailure; detail?: string; retryAfterMs?: number };
 
 /** Speech-to-text. Implementations: browser Web Speech API (default), Sarvam via our server proxy (M6). */
 export interface Recognizer {

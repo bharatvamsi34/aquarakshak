@@ -39,6 +39,7 @@ const { SarvamSpeaker, SarvamRecognizer } = await import("./sarvam.ts");
 const { LocalSpeaker } = await import("./speaker.ts");
 const { FallbackRecognizer } = await import("./fallback.ts");
 const { RETRY_FIRST_MS, RETRY_MAX_MS } = await import("./retry.ts");
+const { MAX_TTS_CHARS } = await import("../../../shared/speech/limits.ts");
 
 // all 121 clips are recorded (as shipped)
 const manifest = { clips: Object.fromEntries([...CLIPS.keys()].map((id) => [id, `${id}.mp3`])) };
@@ -219,4 +220,57 @@ test("listening: without a working browser recogniser (e.g. Brave), Sarvam keeps
   assert.deepEqual(await r.listen(), { ok: false, reason: "network" });
   assert.equal(r.kind, "sarvam");
   assert.deepEqual(await r.listen(), { ok: true, text: "అవును" });
+});
+
+// ---- spending limits (429 + Retry-After): the same quiet fallback, and no retry before the server says ----
+
+const LIMITED = (seconds: number) => async () => new Response(JSON.stringify({ error: "Sarvam daily limit reached" }), { status: 429, headers: { "retry-after": String(seconds) } });
+
+test("speaking: a spending limit falls back to the clips and waits as long as the server says", async () => {
+  let t = 0;
+  fetchImpl = LIMITED(3600);
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest), undefined, { now: () => t });
+  await s.speak([FARMER_WORDS]);
+  assert.equal(fetchCalls, 1);
+  assert.deepEqual(played, ["/audio/te/you_said_to_me.mp3", "/audio/te/correct_q.mp3"], "the recorded pieces still play");
+  t += RETRY_MAX_MS; // 5 minutes: the usual retry would have happened by now
+  await s.speak([FARMER_WORDS]);
+  assert.equal(fetchCalls, 1, "not retried inside the server's wait");
+  t = 3600_000;
+  fetchImpl = OK_AUDIO;
+  played.length = 0;
+  await s.speak([FARMER_WORDS]);
+  assert.equal(fetchCalls, 2, "retried once the wait is over");
+  assert.deepEqual(played, ["blob:sarvam-audio"]);
+});
+
+test(`speaking: a line longer than ${MAX_TTS_CHARS} characters is never sent; its clips play and Sarvam stays on`, async () => {
+  fetchImpl = OK_AUDIO;
+  let failed = 0;
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest), () => failed++);
+  await s.speak([techReadback("ఏ".repeat(MAX_TTS_CHARS))]);
+  assert.equal(fetchCalls, 0);
+  assert.deepEqual(played, ["/audio/te/you_said_to_me.mp3", "/audio/te/correct_q.mp3"]);
+  assert.equal(failed, 0);
+  assert.equal(s.degraded, false);
+});
+
+test("listening: a spending limit switches to browser listening until the server's wait is over", async () => {
+  const r = new SarvamRecognizer();
+  fetchImpl = LIMITED(600);
+  const res = await r.transcribe(new Blob([new Uint8Array(500)]));
+  assert.deepEqual(res, { ok: false, reason: "network", detail: "server 429", retryAfterMs: 600_000 });
+
+  let t = 0;
+  const sarvam = new FakeRecognizer("sarvam", [res, { ok: true, text: "అవును" }]);
+  const browser = new FakeRecognizer("browser", [{ ok: true, text: "ఆక్సిజన్ 2.8" }]);
+  const f = new FallbackRecognizer(sarvam, browser, undefined, { now: () => t });
+  const first = await f.listen();
+  assert.equal(!first.ok && first.reason, "no_speech", "the farmer is asked to say it again, no error shown");
+  t += RETRY_FIRST_MS;
+  assert.equal(f.kind, "browser", "still browser after 30 s: the server said 10 minutes");
+  assert.deepEqual(await f.listen(), { ok: true, text: "ఆక్సిజన్ 2.8" });
+  t = 600_000;
+  assert.equal(f.kind, "sarvam");
+  assert.deepEqual(await f.listen(), { ok: true, text: "అవును" });
 });
