@@ -47,10 +47,16 @@ export function App() {
 
   // Speech provider: Sarvam through our server when the server has a key, otherwise the browser.
   // If Sarvam fails (credits run out, rate limit, service down), listening switches to browser speech and
-  // speaking to the recorded clips / device voice, for the rest of the session. The badge says so.
-  const [sarvamDown, setSarvamDown] = useState(false);
+  // speaking to the recorded clips / device voice. Sarvam is tried again after a short wait; the badge
+  // says "Sarvam unavailable" until it works again.
+  const [sttDown, setSttDown] = useState(false);
+  const [ttsDown, setTtsDown] = useState(false);
+  const sarvamDown = sttDown || ttsDown;
   const browserRecognizer = useMemo(() => new BrowserRecognizer(), []);
-  const sarvamWithFallback = useMemo(() => new FallbackRecognizer(new SarvamRecognizer(), browserRecognizer, () => setSarvamDown(true)), [browserRecognizer]);
+  const sarvamWithFallback = useMemo(
+    () => new FallbackRecognizer(new SarvamRecognizer(), browserRecognizer, () => setSttDown(true), { onRecover: () => setSttDown(false) }),
+    [browserRecognizer],
+  );
   const useSarvam = config?.speechProvider === "sarvam";
   const recognizer: Recognizer = useSarvam ? sarvamWithFallback : browserRecognizer;
   const [localSpeaker, setLocalSpeaker] = useState<LocalSpeaker | null>(null);
@@ -60,7 +66,7 @@ export function App() {
   const configLoaded = config !== null;
   useEffect(() => {
     if (!localSpeaker || !configLoaded) return;
-    setSpeaker(useSarvam ? new SarvamSpeaker(localSpeaker, () => setSarvamDown(true)) : localSpeaker);
+    setSpeaker(useSarvam ? new SarvamSpeaker(localSpeaker, () => setTtsDown(true), { onRecover: () => setTtsDown(false) }) : localSpeaker);
   }, [localSpeaker, configLoaded, useSarvam]);
 
   const refresh = useCallback(async () => {

@@ -1,33 +1,41 @@
 // Sarvam first, browser speech if Sarvam fails. A failure of the speech SERVICE (credits run out,
-// rate limit, Sarvam down, our server unreachable) switches to the browser recogniser for the rest of
-// the session. Failures of the farmer's turn (silence, a blocked mic, offline) are passed through as they are.
+// rate limit, Sarvam down, our server unreachable) switches to the browser recogniser, and Sarvam is
+// tried again after a short wait (retry.ts). Failures of the farmer's turn (silence, a blocked mic,
+// offline) are passed through as they are.
 
 import type { ListenFailure, ListenResult, Recognizer } from "./types.ts";
+import { RetryGate } from "./retry.ts";
 
 const SERVICE_FAILURES: ListenFailure[] = ["network", "error"];
 
 export class FallbackRecognizer implements Recognizer {
   private primary: Recognizer;
   private backup: Recognizer;
-  private switched = false;
+  private gate: RetryGate;
   private onSwitch?: () => void;
+  private onRecover?: () => void;
 
-  constructor(primary: Recognizer, backup: Recognizer, onSwitch?: () => void) {
+  constructor(primary: Recognizer, backup: Recognizer, onSwitch?: () => void, opts: { now?: () => number; onRecover?: () => void } = {}) {
     this.primary = primary;
     this.backup = backup;
     this.onSwitch = onSwitch;
+    this.onRecover = opts.onRecover;
+    this.gate = new RetryGate(opts.now);
   }
 
   get kind() {
     return this.active().kind;
   }
 
+  /** Sarvam failed and has not worked again since. */
   get degraded(): boolean {
-    return this.switched;
+    return this.gate.down;
   }
 
   private active(): Recognizer {
-    return this.switched || !this.primary.available() ? this.backup : this.primary;
+    if (!this.primary.available()) return this.backup;
+    if (this.gate.canTry() || !this.backup.available()) return this.primary;
+    return this.backup;
   }
 
   available(): boolean {
@@ -41,12 +49,16 @@ export class FallbackRecognizer implements Recognizer {
   async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
     const r = this.active();
     const result = await r.listen(onInterim);
-    if (r === this.primary && !result.ok && SERVICE_FAILURES.includes(result.reason) && this.backup.available()) {
-      this.switched = true;
-      this.onSwitch?.();
+    if (r !== this.primary) return result;
+    if (result.ok) {
+      if (this.gate.ok()) this.onRecover?.();
+      return result;
+    }
+    if (SERVICE_FAILURES.includes(result.reason) && this.backup.available()) {
+      if (this.gate.fail()) this.onSwitch?.();
       // The farmer's words were lost with the failed request: the conversation asks them to say it again,
-      // and the next listen uses browser speech.
-      return { ok: false, reason: "no_speech", detail: `sarvam failed (${result.detail ?? result.reason}); switched to browser speech` };
+      // and listening uses browser speech until the wait is over.
+      return { ok: false, reason: "no_speech", detail: `sarvam failed (${result.detail ?? result.reason}); using browser speech` };
     }
     return result;
   }

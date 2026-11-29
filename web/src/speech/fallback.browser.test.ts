@@ -38,6 +38,7 @@ g.fetch = async () => {
 const { SarvamSpeaker, SarvamRecognizer } = await import("./sarvam.ts");
 const { LocalSpeaker } = await import("./speaker.ts");
 const { FallbackRecognizer } = await import("./fallback.ts");
+const { RETRY_FIRST_MS, RETRY_MAX_MS } = await import("./retry.ts");
 
 // all 121 clips are recorded (as shipped)
 const manifest = { clips: Object.fromEntries([...CLIPS.keys()].map((id) => [id, `${id}.mp3`])) };
@@ -133,4 +134,77 @@ test("listening: the farmer's own failures (silence, blocked mic, offline) do no
     assert.equal(r.degraded, false, reason);
     assert.equal(browser.calls, 0, reason);
   }
+});
+
+// ---- Sarvam is tried again after a short wait (live test, 29 Nov: one failure kept it off all session) ----
+
+test("speaking: after a failure Sarvam is retried after a short wait, and the badge clears when it works", async () => {
+  let t = 0;
+  let fails = 0;
+  let recovers = 0;
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest), () => fails++, { now: () => t, onRecover: () => recovers++ });
+  fetchImpl = async () => new Response("{}", { status: 429 });
+  await s.speak([line(L.qSave)]);
+  assert.equal(fetchCalls, 1);
+  assert.equal(s.degraded, true);
+  t += RETRY_FIRST_MS - 1;
+  await s.speak([line(L.qSave)]);
+  assert.equal(fetchCalls, 1, "not retried inside the wait");
+  t += 1;
+  fetchImpl = async () => new Response(new Uint8Array([0x49, 0x44, 0x33]), { status: 200 });
+  played.length = 0;
+  await s.speak([LOW_OXYGEN]);
+  assert.equal(fetchCalls, 2, "retried once the wait is over");
+  assert.deepEqual(played, ["blob:sarvam-audio"]);
+  assert.equal(s.degraded, false);
+  assert.equal(s.mode(), "server");
+  assert.deepEqual([fails, recovers], [1, 1]);
+});
+
+test("speaking: failures in a row wait longer each time, up to 5 minutes", async () => {
+  let t = 0;
+  fetchImpl = async () => new Response("{}", { status: 402 });
+  const s = new SarvamSpeaker(new LocalSpeaker(manifest), undefined, { now: () => t });
+  await s.speak([line(L.qSave)]); // fails; wait 30 s
+  t += RETRY_FIRST_MS;
+  await s.speak([line(L.qSave)]); // retried, fails; wait 60 s
+  assert.equal(fetchCalls, 2);
+  t += RETRY_FIRST_MS;
+  await s.speak([line(L.qSave)]);
+  assert.equal(fetchCalls, 2, "second wait is longer");
+  t += RETRY_FIRST_MS;
+  await s.speak([line(L.qSave)]);
+  assert.equal(fetchCalls, 3);
+  for (let i = 0; i < 10; i++) {
+    t += RETRY_MAX_MS;
+    await s.speak([line(L.qSave)]);
+  }
+  assert.equal(fetchCalls, 13, "never waits more than 5 minutes");
+});
+
+test("listening: after Sarvam fails, browser speech is used, then Sarvam is tried again after the wait", async () => {
+  let t = 0;
+  const sarvam = new FakeRecognizer("sarvam", [{ ok: false, reason: "network", detail: "server 429" }, { ok: true, text: "అవును" }]);
+  const browser = new FakeRecognizer("browser", [{ ok: true, text: "ఆక్సిజన్ 2.8" }]);
+  let switched = 0;
+  let recovered = 0;
+  const r = new FallbackRecognizer(sarvam, browser, () => switched++, { now: () => t, onRecover: () => recovered++ });
+  assert.equal((await r.listen()).ok, false);
+  assert.equal(r.kind, "browser");
+  assert.deepEqual(await r.listen(), { ok: true, text: "ఆక్సిజన్ 2.8" });
+  t += RETRY_FIRST_MS;
+  assert.equal(r.kind, "sarvam", "Sarvam again after the wait");
+  assert.deepEqual(await r.listen(), { ok: true, text: "అవును" });
+  assert.equal(r.degraded, false);
+  assert.deepEqual([sarvam.calls, browser.calls, switched, recovered], [2, 1, 1, 1]);
+});
+
+test("listening: without a working browser recogniser (e.g. Brave), Sarvam keeps being used", async () => {
+  const sarvam = new FakeRecognizer("sarvam", [{ ok: false, reason: "network" }, { ok: true, text: "అవును" }]);
+  const browser = new FakeRecognizer("browser", []);
+  browser.available = () => false;
+  const r = new FallbackRecognizer(sarvam, browser);
+  assert.deepEqual(await r.listen(), { ok: false, reason: "network" });
+  assert.equal(r.kind, "sarvam");
+  assert.deepEqual(await r.listen(), { ok: true, text: "అవును" });
 });

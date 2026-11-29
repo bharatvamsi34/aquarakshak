@@ -3,6 +3,7 @@
 
 import type { Line } from "../../../shared/speech/lines.ts";
 import type { ListenResult, Recognizer, Speaker, VoiceMode } from "./types.ts";
+import { RetryGate } from "./retry.ts";
 
 const MAX_MS = 25_000; // Sarvam REST accepts up to 30 s
 const SILENCE_MS = 1500;
@@ -107,35 +108,39 @@ export class SarvamRecognizer implements Recognizer {
 }
 
 /**
- * Speaks whole lines with Sarvam through our server. On the first failure (credits run out, rate limit,
- * Sarvam down, no network) it switches for good to the fallback: recorded clips, then the device voice.
- * It does not keep retrying Sarvam line by line, which would add a failed request and a delay to every line.
+ * Speaks whole lines with Sarvam through our server. On a failure (credits run out, rate limit,
+ * Sarvam down, no network) it switches to the fallback: recorded clips, then the device voice. It tries
+ * Sarvam again only after a short wait (retry.ts), not line by line, which would add a failed request
+ * and a delay to every line.
  */
 export class SarvamSpeaker implements Speaker {
   private audio: HTMLAudioElement | null = null;
   private cancelled = false;
   private fallback: Speaker;
-  private failed = false;
+  private gate: RetryGate;
   private onFail?: () => void;
+  private onRecover?: () => void;
 
-  constructor(fallback: Speaker, onFail?: () => void) {
+  constructor(fallback: Speaker, onFail?: () => void, opts: { now?: () => number; onRecover?: () => void } = {}) {
     this.fallback = fallback;
     this.onFail = onFail;
+    this.onRecover = opts.onRecover;
+    this.gate = new RetryGate(opts.now);
   }
 
   get degraded(): boolean {
-    return this.failed;
+    return this.gate.down;
   }
 
   mode(): VoiceMode {
-    return this.failed ? this.fallback.mode() : "server";
+    return this.gate.down ? this.fallback.mode() : "server";
   }
 
   async speak(lines: Line[]): Promise<void> {
     this.cancelled = false;
     for (const l of lines) {
       if (this.cancelled) return;
-      if (this.failed) {
+      if (!this.gate.canTry()) {
         await this.fallback.speak([l]);
         continue;
       }
@@ -144,11 +149,11 @@ export class SarvamSpeaker implements Speaker {
         const res = await fetch("/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }) });
         if (!res.ok) throw new Error(String(res.status));
         const url = URL.createObjectURL(await res.blob());
+        if (this.gate.ok()) this.onRecover?.();
         await this.play(url);
         URL.revokeObjectURL(url);
       } catch {
-        this.failed = true;
-        this.onFail?.();
+        if (this.gate.fail()) this.onFail?.();
         await this.fallback.speak([l]);
       }
     }
