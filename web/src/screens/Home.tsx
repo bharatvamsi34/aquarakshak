@@ -1,7 +1,7 @@
 import type { AppConfig, Concern, PondOverview } from "../../../shared/types.ts";
 import { PondCard } from "../components/PondCard.tsx";
 import { Te } from "../components/Te.tsx";
-import { dateEn } from "../format.ts";
+import { dateEn, dateTe, dayIso } from "../format.ts";
 import { TechChecklist } from "../components/TechChecklist.tsx";
 
 export interface HomeProps {
@@ -21,10 +21,33 @@ export interface HomeProps {
   busy: boolean;
 }
 
+const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+const weekdayEn = (date: string) => new Date(dayIso(date)).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
+
+/** The demo date, always visible, with the button that moves it on: the follow-up is a next-day check-in. */
+function DemoDate({ today, offset, onNextDay, busy }: { today: string; offset: number; onNextDay: () => void; busy: boolean }) {
+  return (
+    <div className="demo-date" role="status" aria-label="Demo date">
+      <span className="te-pair">
+        <span className="te" lang="te">డెమో తేదీ: {dateTe(dayIso(today))}</span>
+        <span className="en">
+          Demo date: <strong>{weekdayEn(today)}</strong>
+          {offset > 0 ? ` · ${offset} day${offset === 1 ? "" : "s"} ahead` : ""}
+        </span>
+      </span>
+      <button type="button" className="next-day-btn" onClick={onNextDay} disabled={busy}>
+        <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
+      </button>
+    </div>
+  );
+}
+
 export function Home(p: HomeProps) {
   const pondName = (id: string) => p.ponds.find((x) => x.id === id);
+  const today = p.config?.today ?? null;
   return (
     <main className="screen home">
+      {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} onNextDay={p.onNextDay} busy={p.busy} />}
       <section className="mic-zone">
         <button type="button" className="mic-big" onClick={p.onMic} aria-label="Tap and speak">
           <MicIcon />
@@ -70,8 +93,20 @@ export function Home(p: HomeProps) {
           <ul className="followups">
             {p.followups.map((c) => {
               const pond = pondName(c.pondId);
+              const sameDay = today !== null && istDay(c.openedAt) === today;
               return (
                 <li key={c.id}>
+                  {sameDay && (
+                    <div className="followup-hint">
+                      <Te
+                        te="ఇది ఈ రోజే చెప్పారు. రేపటి ఫాలో-అప్ చూడటానికి ముందు తర్వాతి రోజు నొక్కండి."
+                        en="Reported today. To try the next-day check-in, tap Simulate next day first."
+                      />
+                      <button type="button" className="next-day-btn" onClick={p.onNextDay} disabled={p.busy}>
+                        <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
+                      </button>
+                    </div>
+                  )}
                   <button type="button" className="followup-card" onClick={() => p.onFollowUp(c)}>
                     <Te te={pond?.nameTe ?? c.pondId} en={`${pond?.nameEn ?? c.pondId} · opened ${dateEn(c.openedAt)}`} />
                     <Te te={c.summaryTe} en={c.summaryEn} className="followup-text" />

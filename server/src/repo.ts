@@ -128,5 +128,18 @@ export function diaryFor(db: Db, pondId: string): DiaryItem[] {
       data: { id: Number(t.id), text: String(t.text), kind: String(t.kind), done: t.done === 1, doneAt: t.done_at == null ? null : String(t.done_at) },
     });
   }
+  // A follow-up belongs to the concern it checked on: link both ways, with both dates.
+  const concerns = new Map(items.filter((i) => i.kind === "concern").map((i) => [Number((i.data as Row).id), i]));
+  for (const it of items) {
+    if (it.kind !== "followup") continue;
+    const d = it.data as Row;
+    const c = concerns.get(Number(d.concernId));
+    if (!c) continue;
+    const cd = c.data as Row;
+    d.concern = { id: cd.id, openedAt: cd.openedAt, summaryTe: cd.summaryTe, summaryEn: cd.summaryEn };
+    const list = ((cd.followups as Row[] | undefined) ?? []);
+    list.push({ at: it.at, feedingImproved: d.feedingImproved ?? null, closed: !!d.closed });
+    cd.followups = list.sort((a, b) => (String(a.at) < String(b.at) ? -1 : 1));
+  }
   return items.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
 }

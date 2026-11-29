@@ -11,6 +11,8 @@ const unitShow = (u: string) => (u === "pH" ? "" : ` ${u}`);
 const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 
 type Pair = { te: string; en: string; tone?: string | null };
+const feedTe = (v: boolean | null) => (v === true ? "మేత మెరుగైంది" : v === false ? "మేత మెరుగుపడలేదు" : "—");
+const feedEn = (v: boolean | null) => (v === true ? "improved" : v === false ? "not improved" : "not said");
 
 export function Diary({ pondId, onBack, onSummary }: { pondId: string; onBack: () => void; onSummary: (diaryId: number | null) => void }) {
   const [data, setData] = useState<{ pond: Pond; items: DiaryItem[] } | null>(null);
@@ -87,15 +89,30 @@ function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: numb
         </span>
       );
     }
-    case "concern":
+    case "concern": {
+      const fus = (d.followups as Array<{ at: string; feedingImproved: boolean | null; closed: boolean }> | undefined) ?? [];
       return (
         <span className="te-pair">
           <span className="te" lang="te">సమస్య: {String(d.summaryTe)}</span>
           <span className="en">
-            Concern ({String(d.status)}) · {timeEn(item.at)}: {String(d.summaryEn)}
+            Concern ({String(d.status)}) · {dateEn(item.at)}, {timeEn(item.at)}: {String(d.summaryEn)}
           </span>
+          {fus.length > 0 && (
+            <ul className="linked-followups">
+              {fus.map((fu, i) => (
+                <li key={i}>
+                  <span lang="te">↳ ఫాలో-అప్ {dateTe(fu.at)}: {feedTe(fu.feedingImproved)}</span>{" "}
+                  <span className="en">
+                    ↳ Follow-up {dateEn(fu.at)}, {timeEn(fu.at)}: feeding {feedEn(fu.feedingImproved)}
+                    {fu.closed ? " · concern closed" : " · still open"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </span>
       );
+    }
     case "session": {
       const rep = d.report as { text: string; symptoms: string[] } | null;
       const g = d.guidance as { next: Pair[]; doLow: boolean };
@@ -128,8 +145,17 @@ function Entry({ item, onSummary }: { item: DiaryItem; onSummary: (diaryId: numb
     case "followup": {
       const readings = (d.readings as ConfirmedReading[]) ?? [];
       const improved = d.feedingImproved as boolean | null;
+      const concern = d.concern as { openedAt: string; summaryTe: string; summaryEn: string } | undefined;
       return (
         <span className="te-pair">
+          {concern && (
+            <span className="followup-of">
+              <span lang="te">{dateTe(concern.openedAt)} నాటి సమస్యకు ఫాలో-అప్: {concern.summaryTe}</span>{" "}
+              <span className="en">
+                Follow-up ({dateEn(item.at)}) to the concern of {dateEn(concern.openedAt)}: {concern.summaryEn}
+              </span>
+            </span>
+          )}
           <span className="te" lang="te">
             ఫాలో-అప్: {improved === true ? "మేత మెరుగైంది" : improved === false ? "మేత మెరుగుపడలేదు" : "—"}
             {d.closed ? " · సమస్య ముగిసింది" : ""}
