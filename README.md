@@ -44,7 +44,7 @@ Use **Chrome** (desktop or Android) for voice. On the first tap, allow the micro
 - *Port 8080 is busy*: change the left side of `"8080:8080"` in `docker-compose.yml` (e.g. `"8090:8080"`) and open that port.
 - *The mic is blocked on a phone opened via your laptop's IP address*: browsers allow the microphone only on
   `localhost` or HTTPS. Use the laptop's Chrome, a hosted HTTPS link ([Docs/deploy.md](Docs/deploy.md)), or demo mode.
-- *No sound on Windows*: Windows has no Telugu voice. The screen shows every line in Telugu with English below it.
+- *No sound*: check the volume and that the tab isn't muted. Speech uses the recorded Telugu clips, which work on any laptop.
 
 <details><summary>Without Docker (Node 24.21 or newer; see <code>.nvmrc</code>)</summary>
 
@@ -160,8 +160,9 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 ## Known limitations
 
 - Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
-- Windows has no Telugu voice. Until the 121 clips are recorded (`npm run record`) or generated
-  (`npm run clips:sarvam`), a Windows laptop shows Telugu text but stays silent. Android Chrome speaks Telugu.
+- Windows has no Telugu voice, so the app ships **121 pre-recorded Telugu clips** (generated once with Sarvam) and
+  joins them to speak. Free text that has no clip, such as the farmer's own words read back, is shown but not spoken
+  on a laptop. Android Chrome also has its own Telugu voice.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
 - One farm, no login, no multi-user sync. Dates use a demo clock (Simulate next day).
