@@ -90,7 +90,7 @@ All screens: [Docs/screenshots](Docs/screenshots/) · evidence per acceptance te
 |---|---|---|
 | Main screen, ponds, diary, follow-ups, summary, After the call | ✅ | ✅ |
 | Listening (Telugu speech-to-text) | ✅ Chrome's built-in recognition (`te-IN`, needs internet) | ✅ Sarvam `saaras:v4`, through our server |
-| Speaking Telugu | ✅ pre-recorded clips if present, else the device's Telugu voice (Android has one), else on-screen text | ✅ Sarvam `bulbul:v4-flash` |
+| Speaking Telugu | ✅ the device's Telugu voice (Android has one), else the pre-recorded clips (a laptop), else on-screen text | ✅ the same; Sarvam `bulbul:v4-flash` only for lines the clips cannot cover (the farmer's own words) on a device with no Telugu voice |
 | Badge | “Browser speech” + “Sarvam: key not set” | “Sarvam” |
 
 The key is only ever read by the server. The browser never sees it.
@@ -123,8 +123,8 @@ All optional. See [.env.example](.env.example).
 - **Speech provider interface** (`web/src/speech/`): `browser` (Web Speech API) or `sarvam` (our server proxies
   `/api/speech/stt` and `/api/speech/tts`).
 - **Every spoken line** (`shared/speech/lines.ts`) is Telugu with an English gloss on screen, and is built from
-  121 short clips (questions, digits, units, pond names). Pre-recorded clips let a laptop with no Telugu voice
-  speak without a key. See [Docs/telugu-audio.md](Docs/telugu-audio.md).
+  158 clips: whole sentences, with numbers and dates as separate pieces. A device with its own Telugu voice speaks
+  the whole sentence with it; a laptop with none plays the clips, preloaded and joined without gaps, with no key. See [Docs/telugu-audio.md](Docs/telugu-audio.md).
 - The server re-validates everything it saves (possible ranges, units, pond) and recomputes the guidance itself.
 
 ```
@@ -157,7 +157,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **112 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **121 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
   persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
@@ -169,9 +169,10 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - Chrome's built-in recognition sends audio to Google and needs internet; it does not work offline.
 - Brave and Firefox cannot use browser recognition. The app says so in Telugu and English and offers the buttons;
   with a Sarvam key, listening goes through Sarvam instead (not yet tried in Brave).
-- Windows has no Telugu voice, so the app ships **121 pre-recorded Telugu clips** (generated once with Sarvam) and
-  joins them to speak. Free text that has no clip, such as the farmer's own words read back, is shown but not spoken
-  on a laptop. Android Chrome also has its own Telugu voice.
+- Windows has no Telugu voice, so the app ships **158 pre-recorded Telugu clips** (generated once with Sarvam) and
+  joins them to speak. Free text that has no clip, such as the farmer's own words read back, is spoken by Sarvam when
+  a key is set, and otherwise shown but not spoken on a laptop. Android Chrome uses its own Telugu voice, whose
+  quality depends on the phone's Google speech engine.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
 - One farm, no login, no multi-user sync. Dates use a demo clock (Simulate next day).
