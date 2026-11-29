@@ -6,6 +6,7 @@ import type { Clock } from "./clock.ts";
 import { HttpError } from "./errors.ts";
 import { getPond, openConcerns, readingsFor, toConcern } from "./repo.ts";
 import { SYMPTOMS } from "../../shared/nlu/lexicon.ts";
+import { sinceEnglish } from "../../shared/nlu/understand.ts";
 import type { ConfirmedReading } from "../../shared/engine/guidance.ts";
 import { PARAM_EN } from "../../shared/speech/lines.ts";
 import { assess } from "../../shared/engine/guidance.ts";
@@ -62,7 +63,7 @@ export function technicianSummary(db: Db, clock: Clock, pondId: string, diaryId:
       if (sym) reported.push(`${sym.en} (${sym.te})`);
     }
     if (s.report?.text) reported.push(`Farmer's words: “${s.report.text}”`);
-    if (s.since?.text) reported.push(`Since: ${s.since.text}${s.since.days !== null ? ` (${s.since.days} day${s.since.days === 1 ? "" : "s"})` : ""}`);
+    if (s.since?.text) reported.push(`${sinceEnglish(s.since.text)} (farmer said: “${s.since.text}”)`);
     if (s.feed) reported.push(s.feed.kg !== null ? `Last feed: ${s.feed.kg} kg (farmer confirmed)` : `Last feed: ${s.feed.text}`);
     if (s.tested !== null) reported.push(`Had tested water before the call: ${s.tested ? "yes" : "no"}`);
     sections.push({ heading: `Reported by the farmer, ${when(row!.at)}`, lines: reported.length ? reported : ["Nothing reported."] });

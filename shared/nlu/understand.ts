@@ -4,7 +4,7 @@
 import type { Param, Unit } from "../types.ts";
 import { findAll, findWord, hasAny, normalize } from "./text.ts";
 import {
-  CARDINALS, INTENT_WORDS, KG_WORDS, NO, ORDINALS, PARAM_WORDS, POND_NOUNS, SIDES, SYMPTOMS, UNIT_WORDS, YES_STRONG, YES_WEAK,
+  CARDINALS, INTENT_WORDS, KG_WORDS, NO, ORDINAL_ENDINGS, ORDINALS, PARAM_WORDS, POND_NOUNS, SIDES, SYMPTOMS, UNIT_WORDS, YES_STRONG, YES_WEAK,
 } from "./lexicon.ts";
 import { readSingleValue, scanNumbers, type ValueRead } from "./numbers.ts";
 
@@ -60,6 +60,10 @@ export function detectPond(text: string, ponds: PondRef[], bare = false): PondMa
     const card = CARDINALS[p.number] ?? [String(p.number)];
     const side = SIDES[p.sideEn] ?? [];
     if (ord.some((w) => toks.some((t) => t.startsWith(w.toLowerCase())))) found.add(p.id);
+    // a digit with an ordinal ending: "2va cheruvulo", "2వ చెరువులో", "1st pond"
+    toks.forEach((t, i) => {
+      if (t === String(p.number) && ORDINAL_ENDINGS.includes(toks[i + 1] ?? "")) found.add(p.id);
+    });
     // pond noun within one word of a cardinal
     toks.forEach((t, i) => {
       if (!POND_NOUNS.some((n) => t.startsWith(n.toLowerCase()))) return;
@@ -166,6 +170,21 @@ export function mentionsKg(text: string): boolean {
   return hasAny(normalize(text), KG_WORDS);
 }
 
+/** The "since when" answer in English, built only from what was understood: "Since 2 days", "Since yesterday". */
+export function sinceEnglish(text: string): string {
+  const norm = normalize(text);
+  const days = detectSinceDays(text);
+  if (days === null) return "Since: not clear (the farmer's own words are shown in Telugu)";
+  if (days === 0) return "Since today";
+  if (days === 1 && hasAny(norm, ["నిన్న", "yesterday"])) return "Since yesterday";
+  if (days === 2 && hasAny(norm, ["మొన్న", "day before yesterday"])) return "Since the day before yesterday";
+  if (days % 7 === 0 && hasAny(norm, ["వారం", "వారాలు", "వారాల", "week", "weeks"])) {
+    const w = days / 7;
+    return `Since ${w} week${w === 1 ? "" : "s"}`;
+  }
+  return `Since ${days} day${days === 1 ? "" : "s"}`;
+}
+
 /** "since when" answer → days, when the words say it plainly. The farmer's own words are always kept too. */
 export function detectSinceDays(text: string): number | null {
   const norm = normalize(text);
@@ -174,7 +193,7 @@ export function detectSinceDays(text: string): number | null {
   if (hasAny(norm, ["నిన్న", "yesterday"])) return 1;
   const v = readSingleValue(scanNumbers(text).numbers);
   if (v.kind !== "one" || !Number.isInteger(v.value)) return null;
-  if (hasAny(norm, ["వారం", "వారాలు", "week", "weeks"])) return v.value * 7;
+  if (hasAny(norm, ["వారం", "వారాలు", "వారాల", "week", "weeks"])) return v.value * 7;
   if (hasAny(norm, ["రోజు", "రోజుల", "రోజులు", "రోజుల్నుంచి", "day", "days"])) return v.value;
   return null;
 }

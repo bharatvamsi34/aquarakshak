@@ -4,6 +4,7 @@
 
 import type { Param, Unit } from "../types.ts";
 import { SYMPTOMS } from "../nlu/lexicon.ts";
+import { sinceEnglish } from "../nlu/understand.ts";
 import { MPEDA_SOURCE, doStatus, hasReference } from "../safety.ts";
 import { L, line, plain, readingShow, type Line } from "../speech/lines.ts";
 
@@ -49,7 +50,7 @@ export function buildGuidance(g: GuidanceInput): Guidance {
     if (s) reported.push(plain(`sym_${code}`, s.te, s.en));
   }
   if (g.reportText && reported.length === 0) reported.push(plain("report_words", `“${g.reportText}”`, "(farmer's own words, shown as heard)"));
-  if (g.sinceText) reported.push(plain("since", `ఎప్పటి నుంచి: ${g.sinceText}`, `Since: ${g.sinceText}`));
+  if (g.sinceText) reported.push(plain("since", `ఎప్పటి నుంచి: ${g.sinceText}`, sinceEnglish(g.sinceText)));
   if (g.feedKg !== null) reported.push(plain("feed", `చివరి మేత: ${g.feedKg} కేజీలు`, `Last feed: ${g.feedKg} kg (as told by the farmer)`));
   else if (g.feedText) reported.push(plain("feed", `చివరి మేత: ${g.feedText}`, `Last feed: ${g.feedText}`));
 

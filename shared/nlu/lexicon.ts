@@ -8,7 +8,10 @@ export const YES_STRONG = [
   "ఎస్", "యస్", "yes", "yeah", "ok", "okay", "correct", "right", "avunu", "aunu", "sare", "save చేయండి", "సేవ్ చేయండి", "చేయండి",
 ];
 /** One-syllable answers. M0 showed these are often misheard, so they never confirm a save or a reading. */
-export const YES_WEAK = ["హా", "హాం", "హ", "హో", "ఆ", "ఊ", "ha", "haa", "hmm", "హా అండి", "హాండి"];
+export const YES_WEAK = [
+  "హా", "హాం", "హ", "హో", "ఆ", "ఆఁ", "ఆం", "ఆఆ", "ఆహా", "అ", "ఊ", "ఊఁ", "ఉ", "హు", "హూ", "హాఁ", "అహా",
+  "ha", "haa", "hmm", "hm", "mm", "aa", "aah", "ah", "aaa", "haan", "హా అండి", "హాండి", "ఆ అండి",
+];
 export const NO = [
   "కాదు", "కాదండి", "కాదు కాదు", "లేదు", "లేదండి", "వద్దు", "వద్దండి", "తప్పు", "no", "nope", "wrong", "kaadu", "ledu", "vaddu", "నో",
 ];
@@ -21,6 +24,9 @@ export const ORDINALS: Record<number, string[]> = {
   3: ["మూడో", "మూడవ", "third", "3rd"],
   4: ["నాలుగో", "నాలుగవ", "fourth", "4th"],
 };
+
+/** Endings Sarvam and Chrome write after a digit for an ordinal: "2va", "2వ", "2వది", "2nd" (normalised to "2 va"). */
+export const ORDINAL_ENDINGS = ["va", "vadi", "vo", "o", "వ", "వది", "వో", "ో", "nd", "st", "rd", "th"];
 
 export const CARDINALS: Record<number, string[]> = {
   1: ["1", "ఒకటి", "one", "వన్", "okati"],

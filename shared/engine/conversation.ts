@@ -18,6 +18,8 @@ export interface PendingReading {
   param: Param | null;
   value: number | null;
   unit: Unit | null;
+  /** When the reading was read back for confirmation. The time spoken is the time saved. */
+  at?: string;
 }
 
 export interface Session {
@@ -164,7 +166,7 @@ function prompt(s: Session, ctx: Ctx): Line[] {
     case "ask_unit": return [line(L.qUnit)];
     case "confirm_reading": {
       const p = s.pending;
-      return pond && p?.param && p.value !== null && p.unit ? [confirmReading(pond, p.param, p.value, p.unit, ctx.now)] : [line(L.qReading)];
+      return pond && p?.param && p.value !== null && p.unit ? [confirmReading(pond, p.param, p.value, p.unit, p.at ?? ctx.now)] : [line(L.qReading)];
     }
     case "ask_more": return [line(L.qMore)];
     case "ask_save": return [line(s.mode === "followup" ? L.qFuSave : L.qSave)];
@@ -187,6 +189,7 @@ function reply(s: Session, ctx: Ctx, say: Line[], effect: Effect | null = null):
 /** Move to a step and ask its question. Resets the failure count. */
 function goto(s: Session, ctx: Ctx, step: Step, before: Line[] = [], effect: Effect | null = null): Reply {
   const next = { ...s, step, failures: 0 };
+  if (step === "confirm_reading" && next.pending && !next.pending.at) next.pending = { ...next.pending, at: ctx.now };
   return reply(next, ctx, [...before, ...prompt(next, ctx)], effect);
 }
 
@@ -401,7 +404,7 @@ function onYesNo(s: Session, yn: "yes" | "weak_yes" | "no", _text: string, ctx: 
     case "confirm_reading": {
       const p = s.pending;
       if (!yes || !p?.param || p.value === null || !p.unit) return goto({ ...s, pending: p?.param ? { param: p.param, value: null, unit: null } : null }, ctx, "ask_reading");
-      const confirmed: ConfirmedReading = { param: p.param, value: p.value, unit: p.unit, takenAt: ctx.now };
+      const confirmed: ConfirmedReading = { param: p.param, value: p.value, unit: p.unit, takenAt: p.at ?? ctx.now };
       const next: Session = { ...s, readings: [...s.readings, confirmed], pending: null };
       if (next.queue.length) {
         const [head, ...rest] = next.queue;
