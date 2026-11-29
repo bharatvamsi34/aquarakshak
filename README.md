@@ -68,7 +68,8 @@ by itself when the microphone is blocked or there is no speech recognition.)
 2. Answer: అవును (yes) → రెండు రోజుల నుంచి (since two days) → నిన్న 24 కేజీలు (24 kg yesterday) → అవును → కాదు (no, not tested)
    → **ఆక్సిజన్ 2.8** (oxygen 2.8) → mg/L → అవును → కాదు (no more readings)
 3. See the **urgent low-oxygen warning** with the MPEDA source, then say అవును to save.
-4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** and the follow-up card.
+4. Open **Technician summary** (share/copy). Back on Home, tap **Simulate next day** (top of the screen, next to the
+   demo date), then the follow-up card: it says "yesterday" and accepts answers like బాగా తింటున్నాయి (eating well).
 5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
 
 ## Screens
@@ -157,12 +158,16 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **121 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **128 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
   persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
   a test (`shared/engine/fieldtest.test.ts` and the speech tests): Sarvam retried after a failure, Brave detected,
   "2va cheruvulo" read as Pond 2, durations in English, the confirmed time saved, and short sounds like "aa" never a yes.
+- **Next-day follow-up on Android** (29 Nov): five more findings fixed, each with a test (`server/src/followup.fieldtest.test.ts`
+  and the speaker tests): natural answers like "మేత బాగా తింటున్నాయి" understood, "I didn't understand" plus an example
+  (not "I couldn't hear") when speech was heard, the demo date and Simulate next day at the top of Home, the device
+  voice used right after a page load, and each follow-up shown under its concern in the diary with both dates.
 
 ## Known limitations
 
