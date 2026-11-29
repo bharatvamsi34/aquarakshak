@@ -4,6 +4,7 @@
 import type { Line } from "../../../shared/speech/lines.ts";
 import type { ListenResult, Recognizer, Speaker, VoiceMode } from "./types.ts";
 import { RetryGate } from "./retry.ts";
+import { withVisitor } from "../visitor.ts";
 
 const MAX_MS = 25_000; // Sarvam REST accepts up to 30 s
 const SILENCE_MS = 1500;
@@ -50,7 +51,7 @@ export class SarvamRecognizer implements Recognizer {
   async transcribe(blob: Blob): Promise<ListenResult> {
     let res: Response;
     try {
-      res = await fetch("/api/speech/stt", { method: "POST", headers: { "content-type": blob.type || "audio/webm" }, body: blob });
+      res = await fetch("/api/speech/stt", { method: "POST", headers: withVisitor({ "content-type": blob.type || "audio/webm" }), body: blob });
     } catch {
       return { ok: false, reason: navigator.onLine ? "network" : "offline" };
     }
@@ -153,7 +154,7 @@ export class SarvamSpeaker implements Speaker {
       }
       const text = l.parts.map((p) => p.te).join(" ");
       try {
-        const res = await fetch("/api/speech/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: text.slice(0, 600) }) });
+        const res = await fetch("/api/speech/tts", { method: "POST", headers: withVisitor({ "content-type": "application/json" }), body: JSON.stringify({ text: text.slice(0, 600) }) });
         if (!res.ok) throw new Error(String(res.status));
         const url = URL.createObjectURL(await res.blob());
         if (this.gate.ok()) this.onRecover?.();

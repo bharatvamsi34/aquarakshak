@@ -1,4 +1,5 @@
 import type { AppConfig, Concern, DiaryItem, Pond, PondOverview } from "../../shared/types.ts";
+import { withVisitor } from "./visitor.ts";
 
 export interface TechStep {
   id: number;
@@ -21,7 +22,7 @@ export interface TechnicianSummary {
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, {
     ...init,
-    headers: { "content-type": "application/json", ...(init?.headers ?? {}) },
+    headers: withVisitor({ "content-type": "application/json", ...((init?.headers as Record<string, string>) ?? {}) }),
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
