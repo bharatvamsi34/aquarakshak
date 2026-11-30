@@ -193,7 +193,7 @@ All optional. See [.env.example](.env.example).
 - **Speech provider interface** (`web/src/speech/`): `browser` (Web Speech API) or `sarvam` (our server proxies
   `/api/speech/stt` and `/api/speech/tts`).
 - **Every spoken line** (`shared/speech/lines.ts`) is Telugu with an English gloss on screen, and is built from
-  158 clips: whole sentences, with numbers and dates as separate pieces. A device with its own Telugu voice speaks
+  166 clips: whole sentences, with numbers and dates as separate pieces. A device with its own Telugu voice speaks
   the whole sentence with it; a laptop with none plays the clips, preloaded and joined without gaps, with no key. See [Docs/telugu-audio.md](Docs/telugu-audio.md).
 - The server re-validates everything it saves (possible ranges, units, pond) and recomputes the guidance itself.
 
@@ -227,9 +227,10 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - **M0 field check, before any app code:** an 82-scenario Telugu speech runner on Android Chrome and Windows Chrome
   (accents, a second speaker, fan and aerator noise, distance, failure cases, speech output).
   Results and the design rules they set: [spikes/m0-speech/RESULTS.md](spikes/m0-speech/RESULTS.md).
-- **162 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
+- **215 automated tests** (`npm test`): the M0 transcripts, 2.8 vs 28, the DO rule, the full Pond 2 flow, weak yes,
   corrections, noise fallback, medicine refusal, after-the-call classification, API validation, pond separation,
-  persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, and the Sarvam fallback and retry.
+  persistence across restart, no-key behaviour, the Sarvam proxy against a fake network, the Sarvam fallback and retry, and sample answers tapped quickly while the app
+  speaks or listens (one audio source at a time, no false retry, nothing saved twice).
 - **Live test on Android with Sarvam** (29 Nov): the full Pond 2 flow worked by voice. Its six findings are fixed, each with
   a test (`shared/engine/fieldtest.test.ts` and the speech tests): Sarvam retried after a failure, Brave detected,
   "2va cheruvulo" read as Pond 2, durations in English, the confirmed time saved, and short sounds like "aa" never a yes.
@@ -237,6 +238,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   and the speaker tests): natural answers like "మేత బాగా తింటున్నాయి" understood, "I didn't understand" plus an example
   (not "I couldn't hear") when speech was heard, the demo date at the top of Home (now with ← → arrows), the device
   voice used right after a page load, and each follow-up shown under its concern in the diary with both dates.
+- **Farmers** (30 Nov): twelve farmers in Eluru district used the live app on their own Android phones in Chrome.
 
 ## Known limitations
 
@@ -246,7 +248,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
 - On a phone the screen is kept on while the app listens or speaks (Screen Wake Lock, where the browser supports it).
   If the phone's Telugu voice fails on a sentence, that sentence plays from the recorded clips and the next sentence
   tries the phone's voice again; the voice label shows the reason.
-- Windows has no Telugu voice, so the app ships **158 pre-recorded Telugu clips** (generated once with Sarvam) and
+- Windows has no Telugu voice, so the app ships **166 pre-recorded Telugu clips** (generated once with Sarvam) and
   joins them to speak. Free text that has no clip, such as the farmer's own words read back, is spoken by Sarvam when
   a key is set, and otherwise shown but not spoken on a laptop. Android Chrome uses its own Telugu voice, whose
   quality depends on the phone's Google speech engine.
