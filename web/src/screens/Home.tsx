@@ -2,6 +2,7 @@ import type { AppConfig, Concern, PondOverview } from "../../../shared/types.ts"
 import { Te } from "../components/Te.tsx";
 import { dateEn, dateTe, dayIso } from "../format.ts";
 import { isLaterDated } from "../components/LaterDated.tsx";
+import { JudgeVoiceNotice } from "../components/Judge.tsx";
 
 export interface HomeProps {
   config: AppConfig | null;
@@ -53,6 +54,7 @@ export function Home(p: HomeProps) {
   const attention = needsAttention(p.followups, p.ponds, today);
   return (
     <main className="screen home">
+      <JudgeVoiceNotice />
       {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} busy={p.busy} onPrev={p.onPrevDay} onNext={p.onNextDay} />}
       <section className="mic-zone">
         {p.convoInProgress && (

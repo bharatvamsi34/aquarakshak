@@ -12,7 +12,7 @@ import { BottomNav } from "./components/BottomNav.tsx";
 import { Ponds } from "./screens/Ponds.tsx";
 import { pausable } from "./conversation/pausable.ts";
 import * as nav from "./nav.ts";
-import { JudgeToggle, SafetyStrip } from "./components/Judge.tsx";
+import { JudgeToggle, SafetyStrip, VoiceNotice } from "./components/Judge.tsx";
 import { JudgeContext, useJudgeToggle } from "./judge.ts";
 import { Diary } from "./screens/Diary.tsx";
 import { Summary } from "./screens/Summary.tsx";
@@ -178,6 +178,8 @@ export function App() {
           <ProviderBadges config={config} sarvamDown={sarvamDown} />
         </div>
       </header>
+      {/* Judge view, in a conversation: the voice notice first, right under the header, so the answer dock never covers it */}
+      {judge && showingConvo && <VoiceNotice />}
       {judge && <SafetyStrip />}
 
       <div className="sample-banner" role="note">

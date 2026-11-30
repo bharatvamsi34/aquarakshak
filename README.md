@@ -76,9 +76,20 @@ by itself when the microphone is blocked or there is no speech recognition.)
 
 ## For judges: English view
 
-The app opens in Telugu, as a farmer would use it. To read it in English, tap **Judge view (English)** in the top
-right of the header. Every label then shows English large with the Telugu small underneath. The voice stays Telugu and
-nothing else changes (demo mode is not turned on). The setting is remembered in this browser.
+The app opens in Telugu, as a farmer would use it. To read it in English, tap **Judge view (English labels)** in the
+top right of the header. Every label then shows English large with the Telugu small underneath. The setting is
+remembered in this browser.
+
+**Voice is Telugu only, by design: this is built for Telugu-speaking farmers. Don't speak Telugu? Tap a sample
+answer.** Judge view changes the labels, not the voice: the app still speaks and listens in Telugu, so English speech is
+not understood. Judge view says so in a compact notice at the top of Home and of the conversation screen, and:
+
+- **Sample answers at every step** of every conversation (the main flow, the follow-up and After the call), just above
+  the question card: each shows the Telugu phrase with its English meaning. Tapping one answers the step exactly as
+  demo mode does, and it is labelled as tapped, not spoken. They include a low oxygen reading (2.8), a safe reading
+  (5.0), yes, no, and a medicine step in After the call (saved word for word and flagged). The microphone stays on.
+- When the app cannot understand what it heard, the retry message adds **"Voice is Telugu only: tap a sample answer
+  below."**
 
 Judge view also shows three things that are otherwise hidden:
 

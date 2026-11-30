@@ -1,14 +1,33 @@
 // Judge view (English) pieces: the header toggle, the "Safety rules active" strip and the step indicator.
 import { MPEDA_RULE } from "../mpedaRule.ts";
+import { useJudge } from "../judge.ts";
 
 /** Small switch in the header. */
 export function JudgeToggle({ on, onChange }: { on: boolean; onChange: (on: boolean) => void }) {
   return (
     <button type="button" role="switch" aria-checked={on} className={`judge-toggle ${on ? "on" : ""}`} onClick={() => onChange(!on)}>
       <span className="judge-knob" aria-hidden />
-      <span>Judge view (English)</span>
+      <span>Judge view (English labels)</span>
     </button>
   );
+}
+
+/** The words a judge sees in Judge view: the voice stays Telugu, so an English speaker can tap a sample answer. */
+export const VOICE_NOTICE = "Voice is Telugu only, by design: this is built for Telugu-speaking farmers. Don't speak Telugu? Tap a sample answer.";
+export const RETRY_HINT = "Voice is Telugu only: tap a sample answer below.";
+
+/** Judge view only: a compact notice at the top of Home and of the conversation screen. */
+export function VoiceNotice() {
+  return (
+    <div className="voice-notice" role="note">
+      <span aria-hidden>🗣</span> <span className="en">{VOICE_NOTICE}</span>
+    </div>
+  );
+}
+
+/** The notice, shown only when Judge view is on. */
+export function JudgeVoiceNotice() {
+  return useJudge() ? <VoiceNotice /> : null;
 }
 
 /** One line by default; tap to see the rules. The verified rule is worded exactly as the warning card words it. */

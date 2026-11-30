@@ -19,11 +19,11 @@ const LOW = assess({ param: "do", value: 2.8, unit: "mg/L", takenAt: "2026-11-30
 const panel = (judge: boolean) =>
   plain(renderToString(h(JudgeContext.Provider, { value: judge }, h(GuidancePanel, { g: { reported: [], measured: [LOW], next: [], doLow: true } }))));
 
-test("the toggle: a switch labelled 'Judge view (English)', off by default for every visitor and remembered per visitor", () => {
+test("the toggle: a switch labelled 'Judge view (English labels)', off by default for every visitor and remembered per visitor", () => {
   const off = renderToString(h(JudgeToggle, { on: false, onChange: () => {} }));
   assert.match(off, /role="switch"/);
   assert.match(off, /aria-checked="false"/);
-  assert.match(off, /Judge view \(English\)/);
+  assert.match(off, /Judge view \(English labels\)/);
   assert.match(renderToString(h(JudgeToggle, { on: true, onChange: () => {} })), /aria-checked="true"/);
 
   const mem = new Map<string, string>();

@@ -796,3 +796,31 @@ html { scroll-padding-top: 72px; scroll-padding-bottom: calc(var(--nav-h, 84px) 
 .ponds .do-state .dot { grid-row: 1; }
 .judge .ponds .do-state .dot { grid-row: 1; }
 .judge .ponds .do-state > .en { grid-row: 1; }
+
+/* ---- Judge view: the voice is Telugu only; sample answers to tap ---- */
+.voice-notice {
+  display: flex; gap: var(--s2); align-items: flex-start; padding: var(--s2) var(--s3); border-radius: var(--radius-sm);
+  background: #e6effc; border: 1px solid #b7cdf0; line-height: 1.35;
+}
+.judge .voice-notice .en { font-size: var(--fs-sm); font-weight: 600; color: #12397a; }
+.judge-samples { display: grid; gap: var(--s1); }
+.judge .judge-samples-label.en { font-size: 13px; font-weight: 700; color: var(--muted); }
+.judge-samples-list { display: flex; gap: var(--s2); overflow-x: auto; padding-bottom: 2px; scroll-snap-type: x proximity; }
+.sample-answer {
+  flex: 0 0 auto; max-width: 220px; min-height: 52px; display: flex; flex-direction: column; justify-content: center; text-align: left;
+  padding: var(--s1) var(--s3); border-radius: var(--radius-sm); border: 2px dashed var(--brand-2); background: var(--card); scroll-snap-align: start;
+}
+.judge .sample-answer .en { order: 1; font-size: var(--fs-sm); font-weight: 700; color: var(--brand); }
+.judge .sample-answer [lang="te"] { order: 2; font-size: var(--fs-sm) !important; opacity: .85; }
+.judge-retry { padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: #e6effc; border: 1px solid #b7cdf0; }
+.judge .judge-retry .en { font-size: var(--fs-md); font-weight: 700; color: #12397a; }
+.judge .judge-samples-label.en { order: 0; }
+.judge-samples-list { order: 1; }
+.judge-samples { gap: 2px; }
+.judge .judge-samples-label.en { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sample-answer { min-height: 44px; padding: 2px var(--s3); }
+.judge .sample-answer [lang="te"] { line-height: 1.25; }
+.app-root > .voice-notice { margin: var(--s2) var(--s4) 0; }
+.sample-answer { max-width: 240px; }
+.sample-answer > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.sample-answer > .en { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

@@ -3,10 +3,11 @@ import type { ChecklistItem, Mode, Step } from "../../../shared/engine/conversat
 import type { Concern, PondOverview } from "../../../shared/types.ts";
 import type { Ctx } from "../../../shared/engine/conversation.ts";
 import { DEMO_PHRASES } from "../conversation/demoPhrases.ts";
+import { isRetry, judgeSamples } from "../conversation/judgeSamples.ts";
 import { cannotListen } from "../../../shared/speech/lines.ts";
 import { useConversation, type Source, type Turn } from "../conversation/useConversation.ts";
 import { GuidancePanel } from "../components/GuidancePanel.tsx";
-import { StepIndicator } from "../components/Judge.tsx";
+import { RETRY_HINT, StepIndicator } from "../components/Judge.tsx";
 import { useJudge } from "../judge.ts";
 import { TechChecklist } from "../components/TechChecklist.tsx";
 import type { ListenFailure, Recognizer, Speaker, VoiceMode } from "../speech/types.ts";
@@ -155,6 +156,15 @@ export function Conversation(p: ConversationProps) {
   const currentQ = lastApp && lastApp.who === "app" ? lastApp.lines[lastApp.lines.length - 1] : null;
   // The question is shown once, in the card: the history bubble leaves out that last line while the card shows it.
   const showCard = !!currentQ && !done;
+  // Judge view: the voice stays Telugu, so the sample answers for this step are always offered (above the question
+  // card), tapped answers are labelled as tapped exactly as in demo mode, and the mic stays on.
+  const judgePhrases = judgeSamples(s?.step, judge, done);
+  // Judge view: after "I didn't understand" / "I couldn't hear", point to the sample answers.
+  const retried = judge && !done && !!lastApp && lastApp.who === "app" && lastApp === c.turns[c.turns.length - 1] && isRetry(lastApp.lines);
+  const sampleSay = (te: string, en: string) => {
+    if (c.status === "listening") p.recognizer.abort();
+    c.demoSay(te, en);
+  };
   // the newest message lands just above the dock
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -218,6 +228,11 @@ export function Conversation(p: ConversationProps) {
             }}
           />
         ))}
+        {retried && (
+          <div className="judge-retry" role="note">
+            <span className="en">{RETRY_HINT}</span>
+          </div>
+        )}
         {c.interim && <div className="bubble farmer interim">{c.interim}…</div>}
         {s?.guidance && (s.step === "ask_save" || s.step === "saving" || s.step === "save_retry" || done) && (
           <GuidancePanel g={s.guidance} showReported={p.mode === "emergency"} />
@@ -225,7 +240,7 @@ export function Conversation(p: ConversationProps) {
         {done && pond && (p.mode === "aftercall" || p.mode === "checklist") && <TechChecklist pondId={pond.id} refreshKey={c.turns.length} />}
       </div>
 
-      {c.demo && !done && phrases.length > 0 && (
+      {c.demo && !judge && !done && phrases.length > 0 && (
         <div className="demo-mode">
           <div className="demo-label">
             <b>DEMO MODE</b> <span lang="te">నమూనా వాక్యాన్ని నొక్కండి</span>
@@ -244,6 +259,19 @@ export function Conversation(p: ConversationProps) {
       <div ref={endRef} className="convo-end" />
 
       <div className="dock" ref={dockRef}>
+        {judgePhrases.length > 0 && (
+          <div className="judge-samples">
+            <div className="judge-samples-label en">Sample answers (tapped, not spoken):</div>
+            <div className="judge-samples-list">
+              {judgePhrases.map((ph) => (
+                <button key={ph.te} type="button" className="sample-answer" onClick={() => sampleSay(ph.te, ph.en)} disabled={c.status === "saving"}>
+                  <span lang="te">{ph.te}</span>
+                  <span className="en">{ph.en}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         {showCard && currentQ && (
           <div className={`current-q ${currentQ.tone ?? ""}`} aria-live="polite">
             <span lang="te">{currentQ.te}</span>
