@@ -54,35 +54,44 @@ export function getPond(db: Db, v: string, id: string, today: string): Pond | nu
   return r ? toPond(r, today) : null;
 }
 
-export function lastReading(db: Db, v: string, pondId: string, param: string): Reading | null {
-  const r = db.prepare("SELECT * FROM readings WHERE visitor_id = ? AND pond_id = ? AND param = ? ORDER BY taken_at DESC, id DESC LIMIT 1").get(v, pondId, param) as Row | undefined;
+// "As of" a demo date (YYYY-MM-DD, IST): only records on or before that day. Used for what the conversation reads
+// back after the demo date was moved back, so a later-dated record is never presented as the latest. Read only.
+const WIDE_OPEN = "9999-12-31T23:59:59.999Z";
+/** The first instant after the IST day `day` (IST is UTC+5:30, so the day ends at 18:30 UTC). */
+export const endOfIstDay = (day: string) => `${day}T18:30:00.000Z`;
+
+export function lastReading(db: Db, v: string, pondId: string, param: string, upTo: string | null = null): Reading | null {
+  const before = upTo ? endOfIstDay(upTo) : WIDE_OPEN;
+  const r = db.prepare("SELECT * FROM readings WHERE visitor_id = ? AND pond_id = ? AND param = ? AND taken_at < ? ORDER BY taken_at DESC, id DESC LIMIT 1").get(v, pondId, param, before) as Row | undefined;
   return r ? toReading(r) : null;
 }
 
-export function lastFeed(db: Db, v: string, pondId: string): FeedLog | null {
-  const r = db.prepare("SELECT * FROM feed_logs WHERE visitor_id = ? AND pond_id = ? ORDER BY date DESC, id DESC LIMIT 1").get(v, pondId) as Row | undefined;
+export function lastFeed(db: Db, v: string, pondId: string, upTo: string | null = null): FeedLog | null {
+  const r = db.prepare("SELECT * FROM feed_logs WHERE visitor_id = ? AND pond_id = ? AND date <= ? ORDER BY date DESC, id DESC LIMIT 1").get(v, pondId, upTo ?? "9999-12-31") as Row | undefined;
   return r ? toFeed(r) : null;
 }
 
-export function lastConcern(db: Db, v: string, pondId: string): Concern | null {
-  const r = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ? ORDER BY opened_at DESC, id DESC LIMIT 1").get(v, pondId) as Row | undefined;
+export function lastConcern(db: Db, v: string, pondId: string, upTo: string | null = null): Concern | null {
+  const before = upTo ? endOfIstDay(upTo) : WIDE_OPEN;
+  const r = db.prepare("SELECT * FROM concerns WHERE visitor_id = ? AND pond_id = ? AND opened_at < ? ORDER BY opened_at DESC, id DESC LIMIT 1").get(v, pondId, before) as Row | undefined;
   return r ? toConcern(r) : null;
 }
 
-export function overview(db: Db, v: string, pond: Pond): PondOverview {
+export function overview(db: Db, v: string, pond: Pond, upTo: string | null = null): PondOverview {
   const open = db.prepare("SELECT COUNT(*) AS n FROM concerns WHERE visitor_id = ? AND pond_id = ? AND status = 'open'").get(v, pond.id) as { n: number };
   return {
     ...pond,
-    lastDo: lastReading(db, v, pond.id, "do"),
-    lastFeed: lastFeed(db, v, pond.id),
-    lastConcern: lastConcern(db, v, pond.id),
+    lastDo: lastReading(db, v, pond.id, "do", upTo),
+    lastFeed: lastFeed(db, v, pond.id, upTo),
+    lastConcern: lastConcern(db, v, pond.id, upTo),
     openConcerns: Number(open.n),
   };
 }
 
-export function listPonds(db: Db, v: string, today: string): PondOverview[] {
+/** Every pond with its latest records; with `upTo`, the latest records on or before that demo date. */
+export function listPonds(db: Db, v: string, today: string, upTo: string | null = null): PondOverview[] {
   const rows = db.prepare("SELECT * FROM ponds WHERE visitor_id = ? ORDER BY number").all(v) as Row[];
-  return rows.map((r) => overview(db, v, toPond(r, today)));
+  return rows.map((r) => overview(db, v, toPond(r, today), upTo));
 }
 
 export function openConcerns(db: Db, v: string): Concern[] {

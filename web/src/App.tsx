@@ -36,6 +36,9 @@ const DAY_MS = 86_400_000;
 export function App() {
   const [config, setConfig] = useState<AppConfig | null>(null);
   const [ponds, setPonds] = useState<PondOverview[]>([]);
+  // The same ponds with their latest records as of the demo date. The conversation reads back only these, so a
+  // record dated after the selected date (the date was moved back) is never read back as the latest.
+  const [pondsAsOf, setPondsAsOf] = useState<PondOverview[]>([]);
   const [followups, setFollowups] = useState<Concern[]>([]);
   const [selectedPondId, setSelectedPondId] = useState<string | null>(null);
   const [screen, setScreen] = useState<Screen>(fromHash);
@@ -86,9 +89,10 @@ export function App() {
 
   const refresh = useCallback(async () => {
     try {
-      const [c, p, f] = await Promise.all([api.config(), api.ponds(), api.followups()]);
+      const [c, p, pa, f] = await Promise.all([api.config(), api.ponds(), api.pondsAsOf(), api.followups()]);
       setConfig(c);
       setPonds(p);
+      setPondsAsOf(pa); // loaded together with ponds, so the two lists always match
       setFollowups(f);
       setError(null);
     } catch (e) {
@@ -101,13 +105,13 @@ export function App() {
   }, [refresh]);
 
   // The engine reads the latest ponds and demo clock through a ref, never a stale copy.
-  const live = useRef({ ponds, config });
-  live.current = { ponds, config };
+  const live = useRef({ ponds, pondsAsOf, config });
+  live.current = { ponds, pondsAsOf, config };
   const ctx = useCallback((): Ctx => {
     const offset = live.current.config?.dayOffset ?? 0;
     const now = new Date(Date.now() + offset * DAY_MS);
     return {
-      ponds: live.current.ponds,
+      ponds: live.current.pondsAsOf,
       now: now.toISOString(),
       today: live.current.config?.today ?? now.toISOString().slice(0, 10),
     };
@@ -178,6 +182,7 @@ export function App() {
           onOpenDiary={(pondId) => setScreen({ name: "diary", pondId })}
           onResetDemo={() => demo(api.resetDemo)}
           onNextDay={() => demo(api.nextDay)}
+          onPrevDay={() => demo(api.prevDay)}
           busy={busy}
         />
       )}
@@ -204,6 +209,7 @@ export function App() {
         <Diary
           key={screen.pondId}
           pondId={screen.pondId}
+          today={config?.today ?? null}
           onBack={goHome}
           onSummary={(diaryId) => setScreen({ name: "summary", pondId: screen.pondId, diaryId, back: "diary" })}
         />

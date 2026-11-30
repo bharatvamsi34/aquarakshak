@@ -2,7 +2,7 @@ import express, { type NextFunction, type Request, type Response } from "express
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Db } from "./db.ts";
-import { ensureVisitor, nextDay, parseVisitorId, purgeIdleVisitors, resetVisitor, VISITOR_HEADER, type Visitor } from "./visitors.ts";
+import { ensureVisitor, nextDay, prevDay, parseVisitorId, purgeIdleVisitors, resetVisitor, VISITOR_HEADER, type Visitor } from "./visitors.ts";
 import type { ServerConfig } from "./config.ts";
 import * as repo from "./repo.ts";
 import { HttpError, LimitError } from "./errors.ts";
@@ -88,9 +88,11 @@ export function createApp(deps: AppDeps) {
     res.json(body);
   });
 
-  app.get("/api/ponds", (_req, res) => {
+  // ?asOf=demo-date: the latest records on or before this visitor's demo date (what a conversation reads back).
+  app.get("/api/ponds", (req, res) => {
     const v = visitorOf(res);
-    res.json(repo.listPonds(db, v.id, v.clock.today()));
+    const today = v.clock.today();
+    res.json(repo.listPonds(db, v.id, today, req.query.asOf === "demo-date" ? today : null));
   });
 
   app.get("/api/ponds/:id", (req, res) => {
@@ -162,6 +164,13 @@ export function createApp(deps: AppDeps) {
   app.post("/api/demo/next-day", (_req, res) => {
     const v = visitorOf(res);
     nextDay(db, v);
+    res.json({ ok: true, today: v.clock.today(), dayOffset: v.clock.offsetDays });
+  });
+
+  // Back one day, never earlier than the real today (409 there, and nothing changes).
+  app.post("/api/demo/prev-day", (_req, res) => {
+    const v = visitorOf(res);
+    if (!prevDay(db, v)) throw new HttpError(409, "the demo date is already today");
     res.json({ ok: true, today: v.clock.today(), dayOffset: v.clock.offsetDays });
   });
 

@@ -66,6 +66,18 @@ export function nextDay(db: Db, v: Visitor): void {
   db.prepare("UPDATE visitors SET day_offset = ? WHERE id = ?").run(v.clock.offsetDays, v.id);
 }
 
+/**
+ * Back one day: only this visitor's clock moves, and never earlier than the real today.
+ * Returns false (and changes nothing) when the demo date is already the real today.
+ * Saved records and their times are never touched; the clock is the only thing that moves.
+ */
+export function prevDay(db: Db, v: Visitor): boolean {
+  if (v.clock.offsetDays <= 0) return false;
+  v.clock.offsetDays -= 1;
+  db.prepare("UPDATE visitors SET day_offset = ? WHERE id = ?").run(v.clock.offsetDays, v.id);
+  return true;
+}
+
 /** Delete visitors idle for 7 days, with all their data. Returns how many were deleted. */
 export function purgeIdleVisitors(db: Db, now: number): number {
   return Number(db.prepare("DELETE FROM visitors WHERE last_seen < ?").run(now - IDLE_MS).changes);

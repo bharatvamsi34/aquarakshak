@@ -25,7 +25,7 @@ const home = (over: { recorder?: boolean; followups?: Concern[] } = {}) =>
   renderToString(h(Home, {
     config: config(over.recorder ?? false), ponds: [pond(1), pond(2)], followups: over.followups ?? [], selectedPondId: null,
     onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop, onOpenDiary: noop,
-    onResetDemo: noop, onNextDay: noop, busy: false,
+    onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
   }));
 const before = (html: string, marker: string) => html.slice(0, html.indexOf(marker));
 const inside = (html: string, open: string, close: string) => {
@@ -35,25 +35,45 @@ const inside = (html: string, open: string, close: string) => {
 
 // ---- 2. Demo tools ----
 
-test("Home: the demo date stays at the top; Simulate next day and Reset demo are only in a closed Demo tools section", () => {
+test("Home: the demo date tile has a back and a forward arrow; back is disabled at the real today; Reset demo stays in closed Demo tools", () => {
   const html = home();
   const top = before(html, "mic-big");
   assert.match(top, /Demo date: <strong>/);
-  assert.doesNotMatch(top, /Simulate next day|Reset demo/, "no demo buttons at the top");
+  assert.match(top, /class="date-arrow"[^>]*aria-label="Back one day \(not before today\)"/);
+  assert.match(top, /class="date-arrow" disabled=""[^>]*aria-label="Back one day/, "back disabled at today");
+  assert.match(top, /class="date-arrow"[^>]*aria-label="Forward one day"/);
+  assert.doesNotMatch(top, /aria-label="Forward one day"[^>]*disabled/);
+  assert.doesNotMatch(html, /Simulate next day|next-day-btn/, "the old button is gone everywhere");
+  assert.doesNotMatch(top, /Reset demo/, "no Reset at the top");
   assert.match(html, /<details class="demo-tools">/);
   assert.doesNotMatch(html, /<details class="demo-tools" open/, "closed by default");
   const tools = inside(html, '<details class="demo-tools">', "</details>");
-  assert.match(tools, /Demo tools \(for testing\)/);
-  assert.match(tools, /Simulate next day/);
   assert.match(tools, /Reset demo/);
-  assert.match(tools, /moves the demo date forward one day/);
-  assert.equal((html.match(/class="next-day-btn"/g) ?? []).length, 1, "one Simulate next day button when no follow-up is waiting");
+  assert.match(tools, /use the ← → arrows at the top/);
+  // a day ahead: the back arrow is enabled
+  const ahead = renderToString(h(Home, {
+    config: { ...config(false), today: "2026-12-01", dayOffset: 1 }, ponds: [pond(1)], followups: [], selectedPondId: null,
+    onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop, onOpenDiary: noop,
+    onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
+  }));
+  assert.doesNotMatch(ahead, /class="date-arrow" disabled=""[^>]*aria-label="Back one day/);
 });
 
-test("Home: a follow-up reported today still offers Simulate next day right there", () => {
+test("Home: a follow-up reported today points to the forward arrow; one reported after the selected date is later-dated, not offered", () => {
   const today: Concern = { id: 1, pondId: "pond-2", openedAt: "2026-11-30T09:00:00.000Z", status: "open", symptoms: [], summaryEn: "Off-feed", summaryTe: "మేత తినడం లేదు", closedAt: null, isSample: false };
   const html = home({ followups: [today] });
-  assert.match(inside(html, "followup-hint", "</div>"), /Simulate next day/);
+  assert.match(inside(html, "followup-hint", "</div>"), /tap the → arrow on the demo date at the top/);
+  assert.match(html, /Check in now/);
+  const later: Concern = { ...today, id: 2, openedAt: "2026-12-02T09:00:00.000Z" };
+  const h2 = home({ followups: [later] });
+  assert.match(h2, /Later-dated: after the demo date/);
+  assert.match(h2, /class="followup-card later" disabled=""/);
+  assert.match(h2, /Not due on this date/);
+  assert.doesNotMatch(h2, /Check in now/);
+  const earlier: Concern = { ...today, id: 3, openedAt: "2026-11-28T09:00:00.000Z" };
+  const h3 = home({ followups: [earlier] });
+  assert.doesNotMatch(h3, /followup-hint|Later-dated/, "due: no hint, no mark");
+  assert.match(h3, /Check in now/);
 });
 
 // ---- 3. Open diary button and bottom navigation ----
@@ -116,4 +136,12 @@ test("diary wording: readings 'told by the farmer, read from the meter'; After t
   assert.doesNotMatch(step, /Technician said|independently/);
   assert.equal(TECH_LABEL.en, "Farmer's recollection of the technician's advice, not verified");
   assert.equal(READING_SOURCE.en, "told by the farmer, read from the meter");
+});
+
+test("pond card: a last reading or feed dated after the selected demo date is marked later-dated", async () => {
+  const { PondCard } = await import("../components/PondCard.tsx");
+  const p = { ...pond(2), lastDo: { value: 2.8, unit: "mg/L", takenAt: "2026-12-02T04:00:00.000Z" }, lastFeed: { date: "2026-11-29", qtyKg: 24 } } as unknown as PondOverview;
+  const at = (today: string) => renderToString(h(PondCard, { pond: p, today, selected: false, onSelect: noop }));
+  assert.equal((at("2026-11-30").match(/Later-dated/g) ?? []).length, 1, "only the reading dated after 30 Nov");
+  assert.equal((at("2026-12-02").match(/Later-dated/g) ?? []).length, 0, "nothing later than 2 Dec");
 });

@@ -1,8 +1,9 @@
 import type { PondOverview } from "../../../shared/types.ts";
 import { dateEn, dateTe, dayIso } from "../format.ts";
 import { SampleBadge } from "./Badges.tsx";
+import { isLaterDated, LaterDated } from "./LaterDated.tsx";
 
-export function PondCard({ pond, selected, onSelect }: { pond: PondOverview; selected: boolean; onSelect: () => void }) {
+export function PondCard({ pond, today = null, selected, onSelect }: { pond: PondOverview; today?: string | null; selected: boolean; onSelect: () => void }) {
   return (
     <button type="button" className={`pond-card ${selected ? "selected" : ""}`} onClick={onSelect} aria-pressed={selected}>
       <div className="pond-head">
@@ -25,6 +26,7 @@ export function PondCard({ pond, selected, onSelect }: { pond: PondOverview; sel
               <>
                 {pond.lastDo.value} <small>{pond.lastDo.unit}</small>
                 <span className="when">{dateTe(pond.lastDo.takenAt)} · {dateEn(pond.lastDo.takenAt)}</span>
+                {isLaterDated(pond.lastDo.takenAt, today) && <LaterDated short />}
               </>
             ) : (
               <span className="muted">—</span>
@@ -38,6 +40,7 @@ export function PondCard({ pond, selected, onSelect }: { pond: PondOverview; sel
               <>
                 {pond.lastFeed.qtyKg} <small>kg</small>
                 <span className="when">{dateTe(dayIso(pond.lastFeed.date))} · {dateEn(dayIso(pond.lastFeed.date))}</span>
+                {isLaterDated(pond.lastFeed.date, today) && <LaterDated short />}
               </>
             ) : (
               <span className="muted">—</span>

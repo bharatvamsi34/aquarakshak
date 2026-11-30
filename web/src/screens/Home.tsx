@@ -3,6 +3,7 @@ import { PondCard } from "../components/PondCard.tsx";
 import { Te } from "../components/Te.tsx";
 import { dateEn, dateTe, dayIso } from "../format.ts";
 import { TechChecklist } from "../components/TechChecklist.tsx";
+import { isLaterDated, LaterDated } from "../components/LaterDated.tsx";
 
 export interface HomeProps {
   config: AppConfig | null;
@@ -18,23 +19,33 @@ export interface HomeProps {
   onOpenDiary: (pondId: string) => void;
   onResetDemo: () => void;
   onNextDay: () => void;
+  onPrevDay: () => void;
   busy: boolean;
 }
 
 const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 const weekdayEn = (date: string) => new Date(dayIso(date)).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Kolkata" });
 
-/** The demo date, always visible at the top. Moving it on is in Demo tools, at the bottom. */
-function DemoDate({ today, offset }: { today: string; offset: number }) {
+/**
+ * The demo date, always visible at the top, with a back and a forward arrow. Forward: one day ahead, any number
+ * of times. Back: one day back, never earlier than the real today (disabled there). Per visitor, on the server.
+ */
+function DemoDate({ today, offset, busy, onPrev, onNext }: { today: string; offset: number; busy: boolean; onPrev: () => void; onNext: () => void }) {
   return (
-    <div className="demo-date" role="status" aria-label="Demo date">
-      <span className="te-pair">
+    <div className="demo-date" aria-label="Demo date">
+      <button type="button" className="date-arrow" onClick={onPrev} disabled={busy || offset <= 0} aria-label="Back one day (not before today)">
+        ←
+      </button>
+      <span className="te-pair" role="status">
         <span className="te" lang="te">డెమో తేదీ: {dateTe(dayIso(today))}</span>
         <span className="en">
           Demo date: <strong>{weekdayEn(today)}</strong>
           {offset > 0 ? ` · ${offset} day${offset === 1 ? "" : "s"} ahead` : ""}
         </span>
       </span>
+      <button type="button" className="date-arrow" onClick={onNext} disabled={busy} aria-label="Forward one day">
+        →
+      </button>
     </div>
   );
 }
@@ -44,7 +55,7 @@ export function Home(p: HomeProps) {
   const today = p.config?.today ?? null;
   return (
     <main className="screen home">
-      {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} />}
+      {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} busy={p.busy} onPrev={p.onPrevDay} onNext={p.onNextDay} />}
       <section className="mic-zone">
         <button type="button" className="mic-big" onClick={p.onMic} aria-label="Tap and speak">
           <MicIcon />
@@ -75,7 +86,7 @@ export function Home(p: HomeProps) {
         <div className="pond-list">
           {p.ponds.map((pond) => (
             <div key={pond.id} className="pond-slot">
-              <PondCard pond={pond} selected={pond.id === p.selectedPondId} onSelect={() => p.onSelectPond(pond.id)} />
+              <PondCard pond={pond} today={today} selected={pond.id === p.selectedPondId} onSelect={() => p.onSelectPond(pond.id)} />
               {pond.id === p.selectedPondId && <TechChecklist pondId={pond.id} />}
               <button type="button" className="diary-btn" onClick={() => p.onOpenDiary(pond.id)}>
                 <span lang="te">📖 డైరీ చూడండి</span> <span className="en">Open diary</span>
@@ -93,26 +104,33 @@ export function Home(p: HomeProps) {
           <ul className="followups">
             {p.followups.map((c) => {
               const pond = pondName(c.pondId);
+              // due for the selected date: reported on an earlier day. Reported today: not due yet.
+              // Reported after the selected date (the date was moved back): later-dated, no check-in offered.
               const sameDay = today !== null && istDay(c.openedAt) === today;
+              const later = isLaterDated(c.openedAt, today);
               return (
                 <li key={c.id}>
                   {sameDay && (
                     <div className="followup-hint">
                       <Te
-                        te="ఇది ఈ రోజే చెప్పారు. రేపటి ఫాలో-అప్ చూడటానికి ముందు తర్వాతి రోజు నొక్కండి."
-                        en="Reported today. To try the next-day check-in, tap Simulate next day first."
+                        te="ఇది ఈ రోజే చెప్పారు. రేపటి ఫాలో-అప్ చూడటానికి పైన డెమో తేదీలో → బాణం నొక్కండి."
+                        en="Reported today. To try the next-day check-in, tap the → arrow on the demo date at the top."
                       />
-                      <button type="button" className="next-day-btn" onClick={p.onNextDay} disabled={p.busy}>
-                        <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
-                      </button>
                     </div>
                   )}
-                  <button type="button" className="followup-card" onClick={() => p.onFollowUp(c)}>
+                  {later && <LaterDated />}
+                  <button type="button" className={`followup-card ${later ? "later" : ""}`} onClick={() => p.onFollowUp(c)} disabled={later}>
                     <Te te={pond?.nameTe ?? c.pondId} en={`${pond?.nameEn ?? c.pondId} · opened ${dateEn(c.openedAt)}`} />
                     <Te te={c.summaryTe} en={c.summaryEn} className="followup-text" />
-                    <span className="followup-cta">
-                      <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
-                    </span>
+                    {later ? (
+                      <span className="followup-cta">
+                        <span lang="te">ఈ తేదీకి ఇంకా రాలేదు</span> <span className="en">Not due on this date</span>
+                      </span>
+                    ) : (
+                      <span className="followup-cta">
+                        <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
+                      </span>
+                    )}
                   </button>
                 </li>
               );
@@ -126,14 +144,11 @@ export function Home(p: HomeProps) {
           <span lang="te">డెమో సాధనాలు</span> <span className="en">Demo tools (for testing)</span>
         </summary>
         <Te
-          te="తర్వాతి రోజు నొక్కితే డెమో తేదీ ఒక రోజు ముందుకు వెళ్తుంది, కాబట్టి మరుసటి రోజు ఫాలో-అప్ చూడవచ్చు."
-          en="Simulate next day moves the demo date forward one day, so you can try the next-day follow-up."
+          te="డెమో తేదీని మార్చడానికి పైన ఉన్న ← → బాణాలు నొక్కండి. రీసెట్ నమూనా డేటాను, తేదీని మొదటికి తెస్తుంది."
+          en="To change the demo date, use the ← → arrows at the top. Reset puts the sample data and the date back."
           className="demo-tools-note"
         />
         <div className="row">
-          <button type="button" className="next-day-btn" onClick={p.onNextDay} disabled={p.busy}>
-            <span lang="te">తర్వాతి రోజు →</span> <span className="en">Simulate next day</span>
-          </button>
           <button type="button" onClick={p.onResetDemo} disabled={p.busy}>
             <span lang="te">డెమో రీసెట్</span> <span className="en">Reset demo</span>
           </button>

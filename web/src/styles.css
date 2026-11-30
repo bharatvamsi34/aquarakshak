@@ -636,3 +636,25 @@ html { scroll-padding-top: 72px; scroll-padding-bottom: calc(var(--nav-h, 84px) 
 .secondary-row > button:only-child { grid-column: 1 / -1; flex: 1 1 100%; }
 /* Start stays visible above the bottom bar on short screens (360 x 640), while the steps scroll above it */
 .start-btn { position: sticky; bottom: calc(var(--nav-h, 84px) + var(--s2)); z-index: 10; box-shadow: 0 0 0 var(--s2) var(--bg), 0 4px 14px rgba(10, 74, 92, .35); }
+
+/* Demo date tile: back and forward arrows inside it */
+.demo-date { display: flex; align-items: center; gap: var(--s2); padding: var(--s1) var(--s1); }
+.demo-date .te-pair { flex: 1; min-width: 0; justify-content: center; text-align: center; }
+.date-arrow {
+  flex: none; width: var(--tap); height: var(--tap); min-height: var(--tap); border-radius: var(--radius-sm);
+  border: 2px solid var(--brand-2); background: var(--card); color: var(--brand); font-size: 22px; font-weight: 800; line-height: 1;
+}
+.date-arrow:disabled { border-color: var(--line); color: var(--muted); background: transparent; }
+
+/* records dated after the selected demo date */
+.later-dated {
+  display: inline-flex; flex-wrap: wrap; gap: 0 6px; align-items: baseline; margin-top: 2px; padding: 2px 8px; border-radius: 999px;
+  background: #ece6fb; color: #3d2a7a; border: 1px solid #b9a8ea; font-size: 13px; font-weight: 700;
+}
+.later-dated [lang="te"], .later-dated .en { font-size: 13px; color: #3d2a7a; font-weight: 700; }
+.pond-facts .later-dated { display: flex; flex-direction: column; gap: 0; width: fit-content; border-radius: var(--s2); padding: 1px 6px; line-height: 1.25; }
+.followup-card.later { opacity: .8; border-style: dashed; }
+.diary-day.later .entry { border-style: dashed; }
+.diary-day h3 { flex-wrap: wrap; }
+.diary-day h3 > span:not(.later-dated) { white-space: nowrap; }
+.diary-day h3 .later-dated { flex-basis: 100%; width: fit-content; max-width: fit-content; }

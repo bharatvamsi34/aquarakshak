@@ -46,7 +46,7 @@ const noop = () => {};
 const home = (selectedPondId: string | null, openTasks: number) =>
   plain(renderToString(h(Home, {
     config, ponds: [pond(1)], followups: [], selectedPondId, onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop,
-    openTasks, onFollowUp: noop, onOpenDiary: noop, onResetDemo: noop, onNextDay: noop, busy: false,
+    openTasks, onFollowUp: noop, onOpenDiary: noop, onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
   })));
 
 test("Home: the Checklist tile is hidden until the chosen pond has a checklist", () => {

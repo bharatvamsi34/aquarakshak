@@ -36,6 +36,8 @@ const post = <T>(path: string, body?: unknown) => call<T>(path, { method: "POST"
 export const api = {
   config: () => call<AppConfig>("/api/config"),
   ponds: () => call<PondOverview[]>("/api/ponds"),
+  /** each pond's latest records on or before the demo date: what a conversation reads back */
+  pondsAsOf: () => call<PondOverview[]>("/api/ponds?asOf=demo-date"),
   pond: (id: string) => call<PondOverview>(`/api/ponds/${id}`),
   diary: (id: string) => call<{ pond: Pond; items: DiaryItem[] }>(`/api/ponds/${id}/diary`),
   followups: () => call<Concern[]>("/api/followups"),
@@ -45,5 +47,6 @@ export const api = {
   tick: (id: number, done: boolean) => post<TechStep>(`/api/tech-steps/${id}/done`, { done }),
   resetDemo: () => post<{ ok: boolean }>("/api/demo/reset"),
   nextDay: () => post<{ ok: boolean; today: string }>("/api/demo/next-day"),
+  prevDay: () => post<{ ok: boolean; today: string }>("/api/demo/prev-day"),
   post,
 };

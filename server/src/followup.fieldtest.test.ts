@@ -31,10 +31,10 @@ const get = async <T>(path: string): Promise<T> => (await vfetch(base + path)).j
 const post = async <T>(path: string, body?: unknown): Promise<T> =>
   (await vfetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) })).json() as Promise<T>;
 
-/** The engine's context, built exactly as the web app builds it from /api/config and /api/ponds. */
+/** The engine's context, built exactly as the web app builds it from /api/config and /api/ponds?asOf=demo-date. */
 async function ctx(): Promise<Ctx> {
   const c = await get<AppConfig>("/api/config");
-  return { ponds: await get<PondOverview[]>("/api/ponds"), now: new Date(REAL_NOW + c.dayOffset * 86_400_000).toISOString(), today: c.today };
+  return { ponds: await get<PondOverview[]>("/api/ponds?asOf=demo-date"), now: new Date(REAL_NOW + c.dayOffset * 86_400_000).toISOString(), today: c.today };
 }
 const heard = (text: string) => ({ type: "heard" as const, text });
 const said = (r: Reply) => r.say.map((l) => `${l.te} | ${l.en}`).join("\n");

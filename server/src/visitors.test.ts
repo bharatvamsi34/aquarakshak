@@ -246,3 +246,41 @@ test("the technician summary is shared as plain text, never as a link (a link wo
   assert.match(screen, /clipboard\.writeText\(s\.text\)/);
   s.stop();
 });
+
+// ---- Date arrows: back one day, never before the real today ----
+
+const snapshot = (db: Db, v: string) =>
+  ["ponds", "feed_logs", "readings", "concerns", "diary", "tech_steps"].map((t) =>
+    JSON.stringify(db.prepare(`SELECT * FROM ${t} WHERE visitor_id = ? ORDER BY rowid`).all(v)));
+
+test("back arrow: refused at the real today, moves one day back otherwise, only for this visitor", async () => {
+  const s = await start();
+  await Promise.all([s.get(A, "/api/config"), s.get(B, "/api/config")]);
+  const atToday = await s.call(A, "/api/demo/prev-day", { method: "POST", body: "{}" });
+  assert.equal(atToday.status, 409, "never earlier than the real today");
+  assert.equal((await s.get<AppConfig>(A, "/api/config")).dayOffset, 0);
+  await s.post(A, "/api/demo/next-day");
+  await s.post(A, "/api/demo/next-day");
+  await s.post(B, "/api/demo/next-day");
+  const back = await s.post<{ ok: boolean; today: string; dayOffset: number }>(A, "/api/demo/prev-day");
+  assert.deepEqual(back, { ok: true, today: "2026-11-30", dayOffset: 1 });
+  assert.equal((await s.get<AppConfig>(B, "/api/config")).dayOffset, 1, "B's date is its own");
+  await s.post(A, "/api/demo/prev-day");
+  assert.equal((await s.call(A, "/api/demo/prev-day", { method: "POST", body: "{}" })).status, 409);
+  assert.equal((await s.get<AppConfig>(A, "/api/config")).today, "2026-11-29");
+  s.stop();
+});
+
+test("forward, back and forward again: saved records and their times never change, no follow-up is created twice", async () => {
+  const s = await start();
+  const saved = await s.post<{ id: number; concernId: number }>(A, "/api/ponds/pond-2/sessions", reading(2.8));
+  await s.post(A, "/api/demo/next-day");
+  await s.post(A, `/api/concerns/${saved.concernId}/followups`, { pondId: "pond-2", concernId: saved.concernId, feedingImproved: false, readings: [] });
+  const before = snapshot(s.db, A);
+  const followupsBefore = await s.get<Concern[]>(A, "/api/followups");
+  for (const step of ["prev-day", "next-day", "next-day", "prev-day", "prev-day", "next-day"]) await s.post(A, `/api/demo/${step}`);
+  assert.deepEqual(snapshot(s.db, A), before, "moving the date changes no saved record or time");
+  assert.deepEqual(await s.get<Concern[]>(A, "/api/followups"), followupsBefore, "the same follow-ups, none duplicated");
+  assert.equal((await s.get<AppConfig>(A, "/api/config")).dayOffset, 1);
+  s.stop();
+});

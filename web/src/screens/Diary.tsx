@@ -4,6 +4,7 @@ import { assess, type ConfirmedReading } from "../../../shared/engine/guidance.t
 import { SYMPTOMS } from "../../../shared/nlu/lexicon.ts";
 import { api } from "../api.ts";
 import { dateEn, dateTe, timeEn } from "../format.ts";
+import { isLaterDated, LaterDated } from "../components/LaterDated.tsx";
 import { SampleBadge } from "../components/Badges.tsx";
 import { READING_SOURCE, TECH_LABEL } from "../../../shared/engine/aftercall.ts";
 
@@ -15,7 +16,7 @@ type Pair = { te: string; en: string; tone?: string | null };
 const feedTe = (v: boolean | null) => (v === true ? "మేత మెరుగైంది" : v === false ? "మేత మెరుగుపడలేదు" : "—");
 const feedEn = (v: boolean | null) => (v === true ? "improved" : v === false ? "not improved" : "not said");
 
-export function Diary({ pondId, onBack, onSummary }: { pondId: string; onBack: () => void; onSummary: (diaryId: number | null) => void }) {
+export function Diary({ pondId, today = null, onBack, onSummary }: { pondId: string; today?: string | null; onBack: () => void; onSummary: (diaryId: number | null) => void }) {
   const [data, setData] = useState<{ pond: Pond; items: DiaryItem[] } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -44,9 +45,10 @@ export function Diary({ pondId, onBack, onSummary }: { pondId: string; onBack: (
             <span className="en">Technician summary</span>
           </button>
           {[...byDay.entries()].map(([d, items]) => (
-            <section key={d} className="diary-day">
+            <section key={d} className={`diary-day ${isLaterDated(d, today) ? "later" : ""}`}>
               <h3>
                 <span lang="te">{dateTe(d + "T06:30:00Z")}</span> <span className="en">{dateEn(d + "T06:30:00Z")}</span>
+                {isLaterDated(d, today) && <LaterDated />}
               </h3>
               <ul>
                 {items.map((it, i) => (
