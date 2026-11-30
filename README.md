@@ -68,10 +68,11 @@ by itself when the microphone is blocked or there is no speech recognition.)
 2. Answer: అవును (yes) → రెండు రోజుల నుంచి (since two days) → నిన్న 24 కేజీలు (24 kg yesterday) → అవును → కాదు (no, not tested)
    → **ఆక్సిజన్ 2.8** (oxygen 2.8) → mg/L → అవును → కాదు (no more readings)
 3. See the **urgent low-oxygen warning** with the MPEDA source, then say అవును to save.
-4. Open **Technician summary** (share/copy). Back on Home, open **Demo tools (for testing)** at the bottom and tap
-   **Simulate next day** (the demo date is shown at the top), then the follow-up card: it says "yesterday" and accepts
-   answers like బాగా తింటున్నాయి (eating well).
-5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
+4. Open **Technician summary** (share/copy). Back on Home, tap the **→** arrow on the demo date at the top to move
+   one day ahead (**←** goes back, never before today). Under the mic, **Needs attention** now shows Pond 2: tap
+   **Check in now**. The follow-up says "yesterday" and accepts answers like బాగా తింటున్నాయి (eating well).
+5. Open the **చెరువులు / Ponds** tab: one card per pond (crop day, last DO with its MPEDA colour state, last feed).
+   Tap Pond 2 to open its diary, then try **📞 After the technician call**, then **✓ Checklist** on Home.
 
 ## For judges: English view
 
@@ -142,7 +143,7 @@ It tries Sarvam again only after the server's wait (until midnight IST for the d
 Several people can try the live link at once without seeing each other's data. The first time a browser opens
 the app, it makes a random 128-bit **anonymous visitor ID**, keeps it in local storage, and sends it with every
 request (`X-Visitor-Id`). The server keeps everything per visitor ID: ponds, diary, readings, follow-ups,
-technician summaries, After-the-call steps, **Reset demo** and the **demo clock** (Simulate next day).
+technician summaries, After-the-call steps, **Reset demo** and the **demo clock** (the ← → arrows on the demo date).
 
 - **This ID is a demo session marker, not a login.** It is not an account, it names no one, and it needs no
   personal data. Anyone who has the ID in their browser sees that demo farm.
@@ -173,7 +174,9 @@ All optional. See [.env.example](.env.example).
   directly (Node's type stripping), so the server has no build step.
 - **SQLite via Node's built-in `node:sqlite`**, so nothing native has to compile in Docker. Data lives on the
   `aquarakshak-data` volume and survives restarts.
-- **React + TypeScript web app** (`web/`), mobile-first: Home, Conversation, Pond diary, Technician summary.
+- **React + TypeScript web app** (`web/`), mobile-first: Home, Conversation, the Ponds tab (pond list, then each pond's diary), Technician summary.
+  The bottom bar has three tabs: Home, చెరువులు / Ponds and After the call. A conversation left for another tab stays
+  where it was (paused) and Home's mic goes back to it.
 - **The conversation is a deterministic state machine** (`shared/engine/conversation.ts`). Program logic
   alone decides step order, number parsing, units, the threshold, confirmation and saving. No LLM is used.
 - **Speech provider interface** (`web/src/speech/`): `browser` (Web Speech API) or `sarvam` (our server proxies
@@ -221,7 +224,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   "2va cheruvulo" read as Pond 2, durations in English, the confirmed time saved, and short sounds like "aa" never a yes.
 - **Next-day follow-up on Android** (29 Nov): five more findings fixed, each with a test (`server/src/followup.fieldtest.test.ts`
   and the speaker tests): natural answers like "మేత బాగా తింటున్నాయి" understood, "I didn't understand" plus an example
-  (not "I couldn't hear") when speech was heard, the demo date and Simulate next day at the top of Home, the device
+  (not "I couldn't hear") when speech was heard, the demo date at the top of Home (now with ← → arrows), the device
   voice used right after a page load, and each follow-up shown under its concern in the diary with both dates.
 
 ## Known limitations
@@ -238,7 +241,7 @@ spikes/   M0 Telugu speech test runner and results (82 scenarios, Android + Wind
   quality depends on the phone's Google speech engine.
 - Understanding is keyword-based for this one flow: good for the phrases tested in M0, not open conversation.
   Strong accents were the weakest case. That is why the transcript is always visible and editable, and why everything is confirmed.
-- One demo farm per browser (anonymous visitor ID, see Demo sessions), no login, no sync between a farmer's devices. Dates use a demo clock (Simulate next day).
+- One demo farm per browser (anonymous visitor ID, see Demo sessions), no login, no sync between a farmer's devices. Dates use a demo clock (the ← → arrows on the demo date).
 - The Sarvam adapter is tested against a fake network and was tested live on Android Chrome (29 Nov).
 - Uploading or transcribing the technician's call recording is out of scope (roadmap).
 

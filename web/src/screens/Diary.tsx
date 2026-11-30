@@ -39,7 +39,7 @@ export function Diary({ pondId, today = null, onBack, onSummary }: { pondId: str
       {err && <div className="error-banner">{err}</div>}
       {data && (
         <>
-          <h2 className="te-pair">
+          <h2 className="te-pair section-title">
             <span className="te" lang="te">{data.pond.nameTe}: చెరువు డైరీ</span>
             <span className="en">{data.pond.nameEn} · pond diary · crop day {data.pond.cropDay}</span>
           </h2>

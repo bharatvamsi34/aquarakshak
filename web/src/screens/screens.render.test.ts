@@ -190,7 +190,7 @@ test("Ponds tab: one tappable card per pond with its facts and Open diary, no Sa
   assert.equal(cards.length, 2, "one card per pond");
   for (const c of cards) {
     assert.match(c, /Crop day/);
-    assert.match(c, /Last oxygen \(DO\)/);
+    assert.match(c, /Last DO/);
     assert.match(c, /Last feed/);
     assert.match(c, /Open diary<\/span><span class="chevron" aria-hidden="true">›<\/span>/, "Open diary with a chevron inside the card");
   }
@@ -207,6 +207,64 @@ test("Ponds tab: one tappable card per pond with its facts and Open diary, no Sa
   const cardEls = walk(tree).filter((e) => typeof e.type === "function" && (e.type as { name: string }).name === "PondCard");
   (cardEls[1].props.onOpen as () => void)();
   assert.deepEqual(opened, ["pond-2"]);
+});
+
+test("pond card, tidied: name on one line, the concern chip under it, one row of label/value/unit, the oxygen state on its own line, one-line dates in the page's language", async () => {
+  const { PondCard } = await import("../components/PondCard.tsx");
+  const { JudgeContext } = await import("../judge.ts");
+  const p = { ...pond(2), openConcerns: 1, lastDo: { value: 3.2, unit: "mg/L", takenAt: "2026-11-30T08:47:00.000Z" }, lastFeed: { date: "2026-11-29", qtyKg: 24 } } as unknown as PondOverview;
+  const card = (judge: boolean) =>
+    renderToString(h(JudgeContext.Provider, { value: judge }, h(PondCard, { pond: p, today: "2026-11-30", onOpen: noop }))).replace(/<!-- -->/g, "");
+  const te = card(false);
+  // the name, then the chip on its own line (outside the head)
+  const head = inside(te, 'class="pond-head"', 'class="concern-chip"');
+  assert.match(head, /class="pond-name"/);
+  assert.doesNotMatch(head, /open concern/);
+  assert.ok(te.indexOf("concern-chip") < te.indexOf("pond-facts"), "the chip comes before the numbers");
+  // the row: only labels, values and units
+  const row = inside(te, '<dl class="pond-facts">', "</dl>");
+  assert.equal((row.match(/<dd>/g) ?? []).length, 3);
+  assert.doesNotMatch(row, /ppm or more|Below 4 ppm|నవంబర్|Nov|later-dated/, "no status or dates inside the row");
+  assert.match(row, /3\.2 <small>mg\/L<\/small>/);
+  assert.match(row, /24 <small>kg<\/small>/);
+  // the oxygen state: a full-width line after the row
+  assert.match(te, /<\/dl><div class="do-state low">/);
+  assert.match(te, /Oxygen: Below 4 ppm/);
+  // dates: one line each, Telugu only in Telugu mode, English only in Judge view
+  const dates = inside(te, 'class="pond-dates"', "</ul>");
+  assert.equal((dates.match(/class="date-line"/g) ?? []).length, 2);
+  assert.match(dates, /చివరి DO: 30 నవంబర్/);
+  assert.match(dates, /చివరి మేత: 29 నవంబర్/);
+  assert.doesNotMatch(dates, /Nov|Last/);
+  const jd = inside(card(true), 'class="pond-dates"', "</ul>");
+  assert.match(jd, /Last DO: 30 Nov/);
+  assert.match(jd, /Last feed: 29 Nov/);
+  assert.doesNotMatch(jd, /నవంబర్|చివరి/);
+});
+
+test("one section heading style on every screen", () => {
+  const files = ["screens/Home.tsx", "screens/Ponds.tsx", "screens/Diary.tsx", "screens/Summary.tsx", "screens/AfterCallIntro.tsx", "components/TechChecklist.tsx"];
+  for (const file of files) {
+    const src = readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
+    const heads = src.match(/<(h2|Te as="h2"|h3 className="te-pair)[^>]*>/g) ?? [];
+    const sections = heads.filter((x) => !/^<h3 className="te-pair">/.test(x) || x.includes("section-title"));
+    assert.ok(sections.length > 0, file);
+    for (const x of sections.filter((x) => x.startsWith("<h2") || x.startsWith('<Te as="h2"'))) assert.match(x, /section-title/, `${file}: ${x}`);
+  }
+  assert.match(readFileSync(new URL("../components/TechChecklist.tsx", import.meta.url), "utf8"), /<h3 className="te-pair section-title">/);
+});
+
+test("a short fade between screens (about 150 ms), switched off for reduced motion", () => {
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  assert.match(css, /\.screen \{ animation: screen-in 150ms ease-out; \}/);
+  assert.match(css, /@keyframes screen-in \{ from \{ opacity: 0; \} to \{ opacity: 1; \} \}/);
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.screen \{ animation: none; \}/);
+});
+
+test("README: no Diary tab or Simulate next day left", () => {
+  const readme = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+  assert.doesNotMatch(readme, /Simulate next day|Diary tab/i);
+  assert.match(readme, /చెరువులు \/ Ponds/);
 });
 
 test("bottom navigation: Home, Ponds (చెరువులు) and After the call, with the current screen marked", () => {

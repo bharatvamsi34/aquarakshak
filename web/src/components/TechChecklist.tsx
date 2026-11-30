@@ -18,7 +18,7 @@ export function TechChecklist({ pondId, refreshKey = 0 }: { pondId: string; refr
 
   return (
     <section className="tech-list">
-      <h3 className="te-pair">
+      <h3 className="te-pair section-title">
         <span className="te" lang="te">{TECH_LABEL.te}</span>
         <span className="en">{TECH_LABEL.en}</span>
       </h3>

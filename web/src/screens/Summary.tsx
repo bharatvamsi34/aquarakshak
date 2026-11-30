@@ -42,7 +42,7 @@ export function Summary({ pondId, diaryId, onBack }: { pondId: string; diaryId: 
   return (
     <main className="screen summary">
       <button type="button" className="link-btn" onClick={onBack}>← Back</button>
-      <h2 className="te-pair">
+      <h2 className="te-pair section-title">
         <span className="te" lang="te">టెక్నీషియన్ కోసం సారాంశం</span>
         <span className="en">Technician-ready summary: reported and confirmed facts only</span>
       </h2>
