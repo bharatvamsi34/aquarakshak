@@ -304,3 +304,165 @@ h1, h2, h3 { margin: 0; }
 .current-q { background: #fff; border: 2px solid var(--brand-2); border-radius: 12px; padding: 8px 12px; display: flex; flex-direction: column; }
 .current-q [lang=te] { font-weight: 700; font-size: 1.05rem; }
 .medicine-list li > .te-pair .en, .checklist .te-pair .en { font-size: .7rem; }
+
+/* =====================================================================================================
+   Visual pass (30 Nov): one palette with strong contrast for outdoor sunlight, one type scale with large
+   Telugu, an 8 px spacing grid, one card style, one primary button per screen, 48 px tap targets, clear
+   listening / thinking / speaking states, and unmistakable red warning and green safe cards.
+   Layout and controls are unchanged; this layer only restyles them. Mobile first (360 px).
+   ===================================================================================================== */
+:root {
+  /* palette: text at least 7:1 on white, muted text at least 5.5:1 */
+  --ink: #0b1f27;
+  --muted: #44606a;
+  --line: #c6d6dc;
+  --bg: #f1f6f7;
+  --card: #ffffff;
+  --brand: #0a4a5c;
+  --brand-2: #0b6278;
+  --accent: #0b7356;
+  --warn-bg: #fff1d1;
+  --warn-ink: #6b4100;
+  --danger: #a3150e;
+  --danger-bg: #fdecea;
+  --danger-line: #e5a39d;
+  --ok: #0c5a2e;
+  --ok-bg: #e2f4e8;
+  --ok-line: #8fcca6;
+  /* type scale */
+  --fs-xs: .75rem;
+  --fs-sm: .875rem;
+  --fs-md: 1.0625rem;
+  --fs-lg: 1.25rem;
+  --fs-xl: 1.5rem;
+  /* spacing and shape */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px;
+  --radius: 16px;
+  --radius-sm: 12px;
+  --shadow: 0 1px 2px rgba(11, 31, 39, .06), 0 2px 8px rgba(11, 31, 39, .06);
+  --tap: 48px;
+  font-size: 17px;
+  line-height: 1.45;
+}
+
+/* Telugu large, English gloss a clear step smaller */
+[lang="te"] { line-height: 1.55; }
+.te-pair .te, .bubble [lang="te"], .current-q [lang="te"], .big-btn [lang="te"], .demo-phrase [lang="te"] { font-size: var(--fs-md); }
+.en, .te-pair .en { font-size: var(--fs-sm); color: var(--muted); }
+h2.te-pair .te, .section-title .te { font-size: var(--fs-lg); font-weight: 700; }
+
+/* every button is a comfortable tap target */
+button { min-height: var(--tap); }
+.brand, .pond-card { min-height: 0; }
+.link-btn { min-height: var(--tap); padding: var(--s2) var(--s1); display: inline-flex; align-items: center; gap: var(--s1); }
+.edit-btn, .row-mini button { min-height: 40px; padding: 0 var(--s3); font-size: var(--fs-sm); }
+.tick { width: var(--tap); height: var(--tap); border-radius: var(--radius-sm); }
+.demo-tools > summary { min-height: var(--tap); display: flex; align-items: center; gap: var(--s2); }
+
+/* spacing and one card style */
+.screen { padding: var(--s4); gap: var(--s5); }
+.pond-card, .followup-card, .bubble.app, .g-card, .entry, .summary-card, .tech-list, .current-q, .demo-date, .diary-btn, .row > button {
+  border-radius: var(--radius);
+}
+.pond-card, .followup-card, .bubble.app, .g-card, .entry, .summary-card { box-shadow: var(--shadow); border: 1px solid var(--line); }
+.pond-card { padding: var(--s4); }
+.pond-card.selected { border: 2px solid var(--brand-2); box-shadow: 0 0 0 4px rgba(11, 98, 120, .15); }
+.pond-num { width: 40px; height: 40px; border-radius: var(--radius-sm); font-size: var(--fs-lg); }
+.pond-facts dd { font-size: var(--fs-lg); }
+.g-card { padding: var(--s3) var(--s4); }
+.entry { padding: var(--s3); }
+.bubble { padding: var(--s3) var(--s4); }
+.demo-date { background: var(--warn-bg); border-color: #e8cf94; }
+.sample-banner { padding: var(--s2) var(--s4); font-size: var(--fs-sm); }
+
+/* buttons: one primary (solid brand) per screen, everything else secondary (white, outlined) */
+.primary-btn {
+  min-height: 56px; background: var(--brand); color: #fff; border: 0; border-radius: var(--radius);
+  box-shadow: 0 4px 12px rgba(10, 74, 92, .3); font-size: var(--fs-md);
+}
+.primary-btn .en { color: #d7ecf1; }
+.secondary-btn, .row > button, .diary-btn, .secondary-row button {
+  background: var(--card); border: 2px solid var(--line); color: var(--ink); border-radius: var(--radius);
+}
+.diary-btn { border-color: var(--brand-2); color: var(--brand); padding: var(--s3); min-height: 52px; }
+.diary-btn .en { color: var(--brand-2); }
+.next-day-btn { border-color: var(--brand-2) !important; }
+
+/* Home: the big mic is the one primary action */
+.mic-big { width: 156px; height: 156px; box-shadow: 0 10px 28px rgba(10, 74, 92, .38), 0 0 0 12px rgba(11, 98, 120, .14); }
+.mic-caption .te { font-size: var(--fs-xl); font-weight: 700; }
+.mic-hint .te { font-size: var(--fs-md); }
+
+/* Conversation mic: listening (red pulse), thinking (spinner), speaking (sound waves) */
+.mic-mid { width: 76px; height: 76px; background: var(--brand); box-shadow: 0 6px 16px rgba(10, 74, 92, .32); position: relative; }
+.mic-mid.listening { background: var(--danger); animation: pulse 1.2s ease-in-out infinite; }
+.mic-mid.thinking { background: var(--brand-2); }
+.mic-mid.thinking::after {
+  content: ""; position: absolute; inset: -6px; border-radius: 50%;
+  border: 4px solid rgba(11, 98, 120, .2); border-top-color: var(--brand-2); animation: spin .9s linear infinite;
+}
+.mic-mid.speaking { background: var(--accent); animation: waves 1.4s ease-out infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes waves {
+  0% { box-shadow: 0 0 0 0 rgba(11, 115, 86, .45), 0 0 0 0 rgba(11, 115, 86, .25); }
+  100% { box-shadow: 0 0 0 14px rgba(11, 115, 86, 0), 0 0 0 26px rgba(11, 115, 86, 0); }
+}
+.mic-status { padding: var(--s2) var(--s3); border-radius: var(--radius-sm); background: var(--card); border: 2px solid var(--line); }
+.mic-status [lang="te"] { font-size: var(--fs-md); font-weight: 700; }
+.mic-status.listening { border-color: var(--danger); color: var(--danger); }
+.mic-status.thinking { border-color: var(--brand-2); color: var(--brand-2); }
+.mic-status.speaking { border-color: var(--accent); color: var(--accent); }
+/* when yes/no buttons are shown, they are the primary action and the mic steps back */
+.dock:has(.big-buttons) .mic-mid:not(.listening) { background: var(--card); color: var(--brand); border: 2px solid var(--brand); box-shadow: none; }
+.big-btn { min-height: 64px; border-radius: var(--radius); font-size: var(--fs-lg); border-width: 2px; }
+.big-btn.yes { background: var(--ok); border-color: var(--ok); color: #fff; }
+.big-btn.yes .en { color: #d6f0de; }
+.big-btn.no { background: var(--card); border-color: var(--danger); color: var(--danger); }
+.current-q { border-width: 2px; padding: var(--s3) var(--s4); }
+.current-q [lang="te"] { font-size: var(--fs-lg); }
+
+/* Red warning card: unmistakable */
+.urgent-banner {
+  background: var(--danger); color: #fff; border-radius: var(--radius); padding: var(--s3) var(--s4) var(--s3) 56px;
+  position: relative; box-shadow: 0 4px 14px rgba(163, 21, 14, .35); border: 3px solid #7d0f09; gap: 2px;
+}
+.urgent-banner::before { content: "⚠"; position: absolute; left: 14px; top: 12px; font-size: 1.8rem; line-height: 1; }
+.urgent-banner strong { font-size: var(--fs-lg); }
+.urgent-banner .en { color: #ffe3df; font-size: var(--fs-sm); }
+.urgent-banner .label-kind { color: #ffe3df; }
+.bubble.app .line.urgent { background: var(--danger); color: #fff; border-radius: var(--radius-sm); padding: var(--s2) var(--s3); }
+.bubble.app .line.urgent .en { color: #ffe3df; }
+.reading-low { background: var(--danger-bg); color: var(--danger); border: 2px solid var(--danger-line); font-weight: 700; }
+.g-next.urgent { border-left: 8px solid var(--danger); }
+
+/* Green safe card: unmistakable, and never confused with the red one */
+.safe-banner {
+  background: var(--ok-bg); color: var(--ok); border: 3px solid var(--ok); border-radius: var(--radius);
+  padding: var(--s3) var(--s4) var(--s3) 56px; position: relative; display: flex; flex-direction: column; gap: 2px;
+}
+.safe-banner::before { content: "✓"; position: absolute; left: 16px; top: 10px; font-size: 1.8rem; font-weight: 800; line-height: 1; }
+.safe-banner strong { font-size: var(--fs-lg); }
+.safe-banner .en { color: var(--ok); }
+.reading-ok { background: var(--ok-bg); color: var(--ok); border: 2px solid var(--ok-line); }
+.bubble.app .line.ok { background: var(--ok-bg); color: var(--ok); border-radius: var(--radius-sm); padding: var(--s2) var(--s3); font-weight: 700; }
+.bubble.app .line.ok .en { color: var(--ok); }
+
+/* bottom bar */
+.nav-tab { min-height: 64px; font-size: var(--fs-sm); color: var(--muted); }
+.nav-tab [lang="te"] { font-size: var(--fs-sm); font-weight: 600; }
+.nav-tab.active { color: var(--brand); background: #e6f1f3; box-shadow: inset 0 4px 0 var(--brand); }
+.app-root { padding-bottom: 84px; }
+
+/* stage strip */
+.stages li { font-size: .7rem; padding: var(--s1) 2px; border-radius: var(--s2); }
+.stages li.now { background: var(--brand); }
+
+/* 360 px: keep everything on screen */
+@media (max-width: 380px) {
+  :root { font-size: 16px; }
+  .screen { padding: var(--s3); gap: var(--s4); }
+  .mic-big { width: 140px; height: 140px; }
+  .topbar { padding: var(--s2) var(--s3); }
+  .badge { font-size: .68rem; padding: 2px 6px; }
+  .pond-facts { gap: var(--s1); }
+}

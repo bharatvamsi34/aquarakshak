@@ -39,7 +39,7 @@ export function Diary({ pondId, onBack, onSummary }: { pondId: string; onBack: (
             <span className="te" lang="te">{data.pond.nameTe}: చెరువు డైరీ</span>
             <span className="en">{data.pond.nameEn} · pond diary · crop day {data.pond.cropDay}</span>
           </h2>
-          <button type="button" className="secondary-btn" onClick={() => onSummary(null)}>
+          <button type="button" className="primary-btn" onClick={() => onSummary(null)}>
             <span lang="te">టెక్నీషియన్ సారాంశం</span>
             <span className="en">Technician summary</span>
           </button>

@@ -92,6 +92,9 @@ export function Conversation(p: ConversationProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [typing, setTyping] = useState("");
   const [showType, setShowType] = useState(false);
+  // How the mic looks: listening (red pulse), thinking (the recording is being turned into text, or saving),
+  // speaking (sound waves). Display only.
+  const micState = c.status === "listening" ? (c.interim === "…" ? "thinking" : "listening") : c.status === "speaking" ? "speaking" : c.status === "saving" ? "thinking" : "";
   // The device's voices can arrive after this screen opens (Android, right after a page load):
   // show the voice actually in use, not the one guessed before they arrived.
   const [, setVoicesTick] = useState(0);
@@ -211,15 +214,15 @@ export function Conversation(p: ConversationProps) {
 
         {!done ? (
           <div className="mic-row">
-            <button type="button" className={`mic-mid ${c.status === "listening" ? "listening" : ""}`} onClick={c.micTap} disabled={c.status === "saving" || !p.recognizer.available()} aria-label={c.status === "listening" ? "Stop listening" : "Speak"}>
+            <button type="button" className={`mic-mid ${micState}`} onClick={c.micTap} disabled={c.status === "saving" || !p.recognizer.available()} aria-label={c.status === "listening" ? "Stop listening" : "Speak"}>
               {c.status === "listening" ? "■" : "🎤"}
             </button>
-            <div className="mic-status">
+            <div className={`mic-status ${micState}`} role="status">
               <span lang="te">
-                {c.status === "listening" ? "వింటున్నాను… మాట్లాడండి" : c.status === "speaking" ? "చెబుతున్నాను…" : c.status === "saving" ? "సేవ్ చేస్తున్నాను…" : "మైక్ నొక్కి మాట్లాడండి"}
+                {micState === "thinking" && c.status === "listening" ? "అర్థం చేసుకుంటున్నాను…" : c.status === "listening" ? "వింటున్నాను… మాట్లాడండి" : c.status === "speaking" ? "చెబుతున్నాను…" : c.status === "saving" ? "సేవ్ చేస్తున్నాను…" : "మైక్ నొక్కి మాట్లాడండి"}
               </span>
               <span className="en">
-                {c.status === "listening" ? "Listening… speak now (tap ■ when done)" : c.status === "speaking" ? "Speaking…" : c.status === "saving" ? "Saving…" : "Tap the mic and speak"}
+                {micState === "thinking" && c.status === "listening" ? "Understanding what you said…" : c.status === "listening" ? "Listening… speak now (tap ■ when done)" : c.status === "speaking" ? "Speaking…" : c.status === "saving" ? "Saving…" : "Tap the mic and speak"}
               </span>
             </div>
             {!c.demo && (

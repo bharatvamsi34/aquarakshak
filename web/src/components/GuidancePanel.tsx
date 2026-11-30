@@ -3,6 +3,7 @@ import type { Line } from "../../../shared/speech/lines.ts";
 import { MPEDA_SOURCE } from "../../../shared/safety.ts";
 import { timeEn } from "../format.ts";
 import { READING_SOURCE } from "../../../shared/engine/aftercall.ts";
+import { L, line } from "../../../shared/speech/lines.ts";
 
 type Pair = Pick<Line, "te" | "en" | "tone">;
 
@@ -10,6 +11,8 @@ type Pair = Pick<Line, "te" | "en" | "tone">;
  *  range and AquaRakshak's own urgent label are shown as two separate things. */
 export function GuidancePanel({ g, showReported = true }: { g: Pick<Guidance, "reported" | "measured" | "next" | "doLow"> & { measuredLines?: Pair[] }; showReported?: boolean }) {
   const low = g.measured.find((r) => r.status === "low");
+  const safe = !g.doLow && g.measured.some((r) => r.param === "do" && r.status === "ok");
+  const safeLine = line(L.doNotLow);
   return (
     <section className="guidance" aria-label="Guidance">
       {g.doLow && low && (
@@ -20,6 +23,12 @@ export function GuidancePanel({ g, showReported = true }: { g: Pick<Guidance, "r
           <span className="en">
             Your reading {low.value} {low.unit} is below MPEDA's 4 ppm, so AquaRakshak marks it urgent.
           </span>
+        </div>
+      )}
+      {safe && (
+        <div className="safe-banner" role="status">
+          <strong lang="te">{safeLine.te}</strong>
+          <span className="en">{safeLine.en}</span>
         </div>
       )}
       {showReported && (
