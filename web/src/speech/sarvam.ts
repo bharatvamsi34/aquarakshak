@@ -30,17 +30,22 @@ export class SarvamRecognizer implements Recognizer {
     if (this.inFlight) return { ok: false, reason: "busy" };
     if (!navigator.onLine) return { ok: false, reason: "offline" };
     this.inFlight = true;
+    // a new listening session: an abort from now on (a tap) cancels this one, even while the mic is opening
+    this.discard = false;
     try {
       try {
         this.stream ??= await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
       } catch {
-        return { ok: false, reason: "not_allowed" };
+        return { ok: false, reason: this.discard ? "aborted" : "not_allowed" };
       }
+      if (this.discard) return { ok: false, reason: "aborted" };
       const blob = await this.record(this.stream, onInterim);
       if (this.discard) return { ok: false, reason: "aborted" };
       if (!blob) return { ok: false, reason: "no_speech" };
       onInterim?.("…");
-      return await this.transcribe(blob);
+      const r = await this.transcribe(blob);
+      // aborted while the words were being turned into text: the result is dropped
+      return this.discard ? { ok: false, reason: "aborted" } : r;
     } finally {
       this.inFlight = false;
       this.rec = null;
@@ -67,7 +72,6 @@ export class SarvamRecognizer implements Recognizer {
 
   /** Record until ~1.5 s of silence after speech, a tap on stop, or the time limit. Null if nothing was said. */
   private record(stream: MediaStream, onInterim?: (t: string) => void): Promise<Blob | null> {
-    this.discard = false;
     return new Promise((resolve) => {
       const type = MediaRecorder.isTypeSupported("audio/webm;codecs=opus") ? "audio/webm;codecs=opus" : "";
       // 32 kbps Opus is clear for speech and keeps a 25 s answer near 100 KB
@@ -123,7 +127,11 @@ export class SarvamRecognizer implements Recognizer {
  */
 export class SarvamSpeaker implements Speaker {
   private audio: HTMLAudioElement | null = null;
-  private cancelled = false;
+  /** Each speak() call and each line get an id; stop() ends both. A stopped line's late callbacks are ignored,
+   *  and its audio never starts after the stop (it may still be downloading). */
+  private callSeq = 0;
+  private lineSeq = 0;
+  private current = 0;
   private fallback: Speaker;
   private gate: RetryGate;
   private onFail?: () => void;
@@ -150,9 +158,13 @@ export class SarvamSpeaker implements Speaker {
   }
 
   async speak(lines: Line[]): Promise<void> {
-    this.cancelled = false;
+    this.halt();
+    const call = ++this.callSeq;
     for (const l of lines) {
-      if (this.cancelled) return;
+      if (call !== this.callSeq) return;
+      // a new line: stop all audio first (Sarvam audio, the device voice and the clips)
+      this.halt();
+      const id = (this.current = ++this.lineSeq);
       // the device voice or the clips speak it in full: no server call, no credits
       if (this.fallback.speaksFully?.(l) ?? false) {
         await this.fallback.speak([l]);
@@ -171,31 +183,45 @@ export class SarvamSpeaker implements Speaker {
           wait = retryAfterMs(res);
           throw new Error(String(res.status));
         }
-        const url = URL.createObjectURL(await res.blob());
+        const blob = await res.blob();
         if (this.gate.ok()) this.onRecover?.();
-        await this.play(url);
+        if (call !== this.callSeq || id !== this.current) return; // stopped while it downloaded: never play it
+        const url = URL.createObjectURL(blob);
+        await this.play(url, id);
         URL.revokeObjectURL(url);
       } catch {
+        // a stopped line is not a failure; only a real Sarvam failure falls back to the clips
+        if (call !== this.callSeq || id !== this.current) return;
         if (this.gate.fail(wait)) this.onFail?.();
         await this.fallback.speak([l]);
       }
     }
   }
 
-  stop(): void {
-    this.cancelled = true;
+  /** Stop all audio: this speaker's Sarvam audio and the fallback (device voice and clips). */
+  private halt(): void {
+    this.current = 0;
     this.audio?.pause();
     this.audio = null;
     this.fallback.stop();
   }
 
-  private play(src: string): Promise<void> {
+  stop(): void {
+    this.callSeq++;
+    this.halt();
+  }
+
+  private play(src: string, id: number): Promise<void> {
     return new Promise((resolve) => {
       const a = new Audio(src);
       this.audio = a;
-      a.onended = () => resolve();
-      a.onerror = () => resolve();
-      a.play().catch(() => resolve());
+      // a late "ended" or "error" from a stopped line is ignored (the line is over either way)
+      const end = () => resolve();
+      a.onended = end;
+      a.onerror = end;
+      a.onpause = end;
+      if (id !== this.current) return resolve();
+      a.play().catch(end);
     });
   }
 }

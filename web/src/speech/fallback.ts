@@ -14,6 +14,8 @@ export class FallbackRecognizer implements Recognizer {
   private gate: RetryGate;
   private onSwitch?: () => void;
   private onRecover?: () => void;
+  /** The recognizer listening now: stop and abort go to it, even if the choice of recognizer changed meanwhile. */
+  private listening: Recognizer | null = null;
 
   constructor(primary: Recognizer, backup: Recognizer, onSwitch?: () => void, opts: { now?: () => number; onRecover?: () => void } = {}) {
     this.primary = primary;
@@ -48,7 +50,10 @@ export class FallbackRecognizer implements Recognizer {
 
   async listen(onInterim?: (text: string) => void): Promise<ListenResult> {
     const r = this.active();
-    const result = await r.listen(onInterim);
+    this.listening = r;
+    const result = await r.listen(onInterim).finally(() => {
+      if (this.listening === r) this.listening = null;
+    });
     if (r !== this.primary) return result;
     if (result.ok) {
       if (this.gate.ok()) this.onRecover?.();
@@ -64,10 +69,10 @@ export class FallbackRecognizer implements Recognizer {
   }
 
   stop(): void {
-    this.active().stop();
+    (this.listening ?? this.active()).stop();
   }
 
   abort(): void {
-    this.active().abort();
+    (this.listening ?? this.active()).abort();
   }
 }

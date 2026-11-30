@@ -158,13 +158,11 @@ export function Conversation(p: ConversationProps) {
   const showCard = !!currentQ && !done;
   // Judge view: the voice stays Telugu, so the sample answers for this step are always offered (above the question
   // card), tapped answers are labelled as tapped exactly as in demo mode, and the mic stays on.
-  const judgePhrases = judgeSamples(s?.step, judge, done);
+  const judgePhrases = judgeSamples(s?.step, judge, done, c.used);
   // Judge view: after "I didn't understand" / "I couldn't hear", point to the sample answers.
   const retried = judge && !done && !!lastApp && lastApp.who === "app" && lastApp === c.turns[c.turns.length - 1] && isRetry(lastApp.lines);
-  const sampleSay = (te: string, en: string) => {
-    if (c.status === "listening") p.recognizer.abort();
-    c.demoSay(te, en);
-  };
+  // the hook stops any listening and speaking first, and ignores the cancelled listening session
+  const sampleSay = (te: string, en: string) => c.demoSay(te, en);
   // the newest message lands just above the dock
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });

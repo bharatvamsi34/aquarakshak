@@ -47,13 +47,33 @@ export function useConversation(o: ConversationOptions) {
 
   const push = (t: NewTurn) => setTurns((ts) => [...ts, { ...t, id: nextId.current++ }]);
 
+  // Each listening session and each turn (one input and the reply it gets) has an id. A tap, a typed answer
+  // or a new mic tap starts a new one; anything still running from an older one (a cancelled listening session
+  // reporting "nothing heard", a stopped reply going on to listen) is ignored. No retry message after a tap.
+  const listenSeq = useRef(0);
+  const turnSeq = useRef(0);
+  const saving = useRef(false);
+  // Sample answers used in this conversation, and the technician steps saved in it (text → id).
+  const [used, setUsed] = useState<string[]>([]);
+  const savedSteps = useRef(new Map<string, number>());
+
+  /** Stop listening and speaking now (a tap): the listening session is cancelled and its later result ignored. */
+  const interrupt = () => {
+    listenSeq.current++;
+    opts.current.recognizer.abort();
+    opts.current.speaker.stop();
+    setInterim("");
+    if (!saving.current) setStatus("idle");
+  };
+
   const listen = useCallback(async () => {
     if (!alive.current) return;
+    const id = ++listenSeq.current;
     opts.current.speaker.stop();
     setStatus("listening");
     setInterim("");
-    const res = await opts.current.recognizer.listen(setInterim);
-    if (!alive.current) return;
+    const res = await opts.current.recognizer.listen((t) => id === listenSeq.current && setInterim(t));
+    if (!alive.current || id !== listenSeq.current) return; // cancelled by a tap: its result is ignored
     setInterim("");
     setStatus("idle");
     if (res.ok) {
@@ -74,6 +94,11 @@ export function useConversation(o: ConversationOptions) {
   }, []);
 
   const perform = useCallback(async (effect: Effect) => {
+    // the same technician step is never saved twice in one conversation
+    const stepKey = effect.type === "save_tech_step" ? effect.payload.text.trim().replace(/\s+/g, " ") : null;
+    const already = stepKey !== null ? savedSteps.current.get(stepKey) : undefined;
+    if (already !== undefined) return { type: "save_result", ok: true, id: already } as const;
+    saving.current = true;
     setStatus("saving");
     try {
       let res: { id: number };
@@ -91,18 +116,20 @@ export function useConversation(o: ConversationOptions) {
           res = await api.tick(effect.payload.id, effect.payload.done);
           break;
       }
+      if (stepKey !== null) savedSteps.current.set(stepKey, res.id);
       opts.current.onSaved();
       return { type: "save_result", ok: true, id: res.id } as const;
     } catch {
       return { type: "save_result", ok: false } as const;
     } finally {
+      saving.current = false;
       setStatus("idle");
     }
   }, []);
 
   /** Feed one input to the state machine, show and speak the reply, then act on it. */
   const apply = useCallback(
-    async (input: Input, farmer: { text: string; source: Source; gloss?: string } | null, base?: Session): Promise<void> => {
+    async (input: Input, farmer: { text: string; source: Source; gloss?: string } | null, base?: Session, turn = ++turnSeq.current): Promise<void> => {
       const s = base ?? session.current;
       if (!s) return;
       if (farmer) {
@@ -115,10 +142,12 @@ export function useConversation(o: ConversationOptions) {
       if (r.say.length) push({ who: "app", lines: r.say });
       if (r.effect) {
         if (r.say.length) await speak(r.say);
+        // the save goes ahead even if the farmer tapped meanwhile: it was confirmed (taps wait while saving)
         const result = await perform(r.effect);
-        return apply(result, null);
+        return apply(result, null, undefined, turn === turnSeq.current ? turn : ++turnSeq.current);
       }
       await speak(r.say);
+      if (turn !== turnSeq.current) return; // a newer input took over: this reply does not go on to listen
       const auto = r.listen && !demoRef.current && r.session.failures < 2 && r.buttons.length === 0;
       if (auto && alive.current) void listen();
     },
@@ -160,11 +189,13 @@ export function useConversation(o: ConversationOptions) {
     session.current = first.session;
     setReply(first);
     push({ who: "app", lines: first.say });
+    const turn = turnSeq.current;
     void (async () => {
       if (o.listenFirst && !demoRef.current) return void listen();
       await speak(first.say);
+      if (turn !== turnSeq.current) return; // the farmer already answered (a tap) while it was speaking
       if (!opts.current.recognizer.available()) await tellCannotListen();
-      if (first.listen && !demoRef.current) void listen();
+      if (first.listen && !demoRef.current && turn === turnSeq.current) void listen();
     })();
     return () => {
       alive.current = false;
@@ -202,26 +233,36 @@ export function useConversation(o: ConversationOptions) {
     if (status === "saving") return;
     setDemo(false);
     setFailure(null);
+    turnSeq.current++; // a reply still speaking does not go on to start a second listening session
     void listen();
   };
 
   const tap = (value: string, te: string, en: string) => {
-    if (status === "listening") opts.current.recognizer.abort();
+    if (saving.current) return;
+    interrupt();
     void apply({ type: "tap", value }, { text: te, source: "button", gloss: en });
   };
 
-  const demoSay = (text: string, en?: string) => void apply({ type: "heard", text }, { text, source: "demo", gloss: en });
-  const typed = (text: string) => text.trim() && void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "typed" });
+  const demoSay = (text: string, en?: string) => {
+    if (saving.current) return;
+    interrupt();
+    setUsed((u) => (u.includes(text) ? u : [...u, text]));
+    void apply({ type: "heard", text }, { text, source: "demo", gloss: en });
+  };
+  const typed = (text: string) => {
+    if (!text.trim() || saving.current) return;
+    interrupt();
+    void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "typed" });
+  };
 
   /** Correct the last thing the farmer said: rewind to just before it and apply the corrected text. */
   const editLast = (text: string) => {
     const lastFarmer = [...turns].reverse().find((t) => t.who === "farmer");
-    if (!lastFarmer || lastFarmer.who !== "farmer" || !text.trim()) return;
-    opts.current.recognizer.abort();
-    opts.current.speaker.stop();
+    if (!lastFarmer || lastFarmer.who !== "farmer" || !text.trim() || saving.current) return;
+    interrupt();
     setTurns((ts) => ts.slice(0, ts.findIndex((t) => t.id === lastFarmer.id)));
     void apply({ type: "heard", text: text.trim() }, { text: text.trim(), source: "edited" }, lastFarmer.before);
   };
 
-  return { reply, turns, status, interim, failure, demo, setDemo, micTap, tap, demoSay, typed, editLast };
+  return { reply, turns, status, interim, failure, demo, setDemo, micTap, tap, demoSay, typed, editLast, used, interrupt };
 }

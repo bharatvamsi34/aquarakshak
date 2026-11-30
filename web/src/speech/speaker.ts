@@ -89,6 +89,8 @@ export class ClipPlayer {
   private sources: AudioBufferSourceNode[] = [];
   private audio: HTMLAudioElement | null = null;
   private finish: (() => void) | null = null;
+  /** Bumped by stop(): a play started before the stop never sounds after it (one audio source at a time). */
+  private token = 0;
 
   private context(): Ctx | null {
     if (this.ctx) return this.ctx;
@@ -146,16 +148,24 @@ export class ClipPlayer {
   /** Play the pieces of one sentence back to back. Resolves when the last piece ends or on stop(). */
   async playAll(srcs: string[]): Promise<void> {
     const ctx = this.context();
+    const tok = this.token;
     if (!ctx) {
-      for (const s of srcs) await this.playElement(s);
+      for (const s of srcs) {
+        if (tok !== this.token) return;
+        await this.playElement(s);
+      }
       return;
     }
     const bufs = (await Promise.all(srcs.map((s) => this.load(s)))).filter((b): b is AudioBuffer => !!b);
-    if (!bufs.length) return;
+    if (!bufs.length || tok !== this.token) return;
     if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+    if (tok !== this.token) return;
     if (ctx.state !== "running") {
       // the browser would not start audio (no tap yet): plain <audio> still plays
-      for (const s of srcs) await this.playElement(s);
+      for (const s of srcs) {
+        if (tok !== this.token) return;
+        await this.playElement(s);
+      }
       return;
     }
     this.stop();
@@ -188,6 +198,7 @@ export class ClipPlayer {
   }
 
   stop(): void {
+    this.token++;
     for (const s of this.sources) {
       s.onended = null;
       try {
@@ -203,10 +214,12 @@ export class ClipPlayer {
 
   private playElement(src: string): Promise<void> {
     return new Promise((resolve) => {
+      this.audio?.pause();
       const a = new Audio(src);
       this.audio = a;
       a.onended = () => resolve();
       a.onerror = () => resolve(); // a missing clip must never stop the conversation
+      a.onpause = () => resolve(); // stopped by stop(): the play ends here
       a.play().catch(() => resolve());
     });
   }
@@ -230,7 +243,12 @@ export function unstickSpeech(): void {
 export class LocalSpeaker implements Speaker {
   private manifest: ClipManifest;
   private player: ClipPlayer;
-  private cancelled = false;
+  /** The line being spoken now (0: none). Each line gets a new id; stop() and every new speak() end the old one,
+   *  so a late "end" or "error" from a cancelled line (Chrome reports "interrupted") is ignored, never a failure. */
+  private lineSeq = 0;
+  private current = 0;
+  /** Each speak() call; stop() ends the call too, so its remaining lines are not spoken. */
+  private callSeq = 0;
   /** Why the last sentence was not spoken by the device voice (its error), or null. Shown on screen.
    *  A device voice error never switches the voice off: the next sentence tries the device voice again.
    *  (It used to switch to the clips for the whole page session, so a screen turned off during a long
@@ -307,35 +325,54 @@ export class LocalSpeaker implements Speaker {
   }
 
   async speak(lines: Line[]): Promise<void> {
-    this.cancelled = false;
+    // a new speech ends whatever was playing: never two audio sources at once
+    this.halt();
+    const call = ++this.callSeq;
     // Right after a page load the voice list may still be empty: wait for it before choosing clips.
     await voicesReady(VOICE_WAIT_MS);
     for (const l of lines) {
-      if (this.cancelled) return;
+      if (call !== this.callSeq) return;
+      const id = this.beginLine();
       if (this.howFor(l) === "device") {
-        const r = await this.say(l.parts.map((p) => p.te).join(" "));
+        const r = await this.say(l.parts.map((p) => p.te).join(" "), id);
+        if (call !== this.callSeq || id !== this.current) return; // stopped: not a failure, and nothing more plays
         if (r.ok) {
           this.issue = null;
           continue;
         }
-        // this sentence from the clips; the next sentence tries the device voice again
+        // a real device voice failure: this sentence from the clips; the next sentence tries the device voice again
         this.issue = r.error;
         void this.preload(true); // the clips may be needed again: load them so they play without gaps
-        if (this.cancelled) return;
       }
-      const ids = l.parts.map((p) => p.clip).filter((id): id is string => this.has(id));
-      if (ids.length) await this.player.playAll(ids.map((id) => this.src(id)));
+      const ids = l.parts.map((p) => p.clip).filter((cid): cid is string => this.has(cid));
+      if (ids.length) await this.player.playAll(ids.map((cid) => this.src(cid)));
+      if (call !== this.callSeq) return;
     }
+    if (call === this.callSeq) this.current = 0;
+  }
+
+  /** A new line: stop all audio first (device voice and clips), then give the line its id. */
+  private beginLine(): number {
+    this.halt();
+    this.current = ++this.lineSeq;
+    return this.current;
+  }
+
+  /** Stop the device voice and the clips, and end the current line (its late callbacks are then ignored). */
+  private halt(): void {
+    this.current = 0;
+    this.player.stop();
+    if (typeof window !== "undefined" && "speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) speechSynthesis.cancel();
   }
 
   stop(): void {
-    this.cancelled = true;
-    this.player.stop();
+    this.callSeq++;
+    this.halt();
     if (typeof window !== "undefined" && "speechSynthesis" in window) speechSynthesis.cancel();
   }
 
   /** Speak one sentence with the device voice. On an error, nothing (or not all) was spoken. */
-  private say(text: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  private say(text: string, id: number): Promise<{ ok: true } | { ok: false; error: string }> {
     const voice = this.voice();
     if (!voice) return Promise.resolve({ ok: false, error: "no voice" });
     unstickSpeech();
@@ -355,8 +392,9 @@ export class LocalSpeaker implements Speaker {
       const guard = window.setTimeout(() => done({ ok: true }), 1500 + text.length * 120);
       u.onend = () => done({ ok: true });
       u.onerror = (e) => {
-        // our own stop() is not a failure; anything else (the screen turned off, say) is, for this sentence
-        if (this.cancelled) return done({ ok: true });
+        // a line we stopped (a tap, a new line, stop()) is not a failure, whatever the browser reports
+        // ("interrupted", "canceled"); anything else (the screen turned off, say) is, for this sentence
+        if (id !== this.current) return done({ ok: true });
         done({ ok: false, error: String(e.error || "error") });
       };
       speechSynthesis.speak(u);

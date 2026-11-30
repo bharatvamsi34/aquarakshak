@@ -59,6 +59,9 @@ export function tab(n: Nav, t: NavTab, selectedPondId: string | null): Nav {
 /** The conversation's own "Back to Home": it is finished with. */
 export const endConvo = (_n: Nav): Nav => ({ view: { name: "home" }, convo: null, convoDone: false });
 
+/** Reset demo: any conversation, paused or in progress, is discarded; the next mic tap starts a new one. */
+export const discard = (_n: Nav): Nav => ({ view: { name: "home" }, convo: null, convoDone: false });
+
 /** The conversation reports whether it has finished. */
 export const setDone = (n: Nav, done: boolean): Nav => (n.convoDone === done ? n : { ...n, convoDone: done });
 

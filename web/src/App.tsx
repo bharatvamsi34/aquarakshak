@@ -144,6 +144,15 @@ export function App() {
     if (showingConvo) convoSpeech.resume();
     else convoSpeech.pause();
   }, [convoSpeech, showingConvo]);
+  // Reset demo: stop all audio and the microphone, discard any paused or in-progress conversation (its screen
+  // unmounts), then reset the farm. The next mic tap starts a brand new conversation, in both modes.
+  const resetDemo = () => {
+    convoSpeech?.pause();
+    recognizer.abort();
+    speaker?.stop();
+    setNav(nav.discard);
+    return demo(api.resetDemo);
+  };
   const onConvoDone = useCallback((done: boolean) => setNav((n) => nav.setDone(n, done)), []);
 
   // Every screen or tab change starts at the top. Back in a conversation, at its newest message instead.
@@ -206,7 +215,7 @@ export function App() {
           onChecklist={() => openConversation("checklist", { pondId: selectedPondId, checklist: openTasks, listenFirst: false })}
           openTasks={openTasks.length}
           onFollowUp={(c) => setNav((n) => nav.followUp(n, Date.now(), c))}
-          onResetDemo={() => demo(api.resetDemo)}
+          onResetDemo={resetDemo}
           onNextDay={() => demo(api.nextDay)}
           onPrevDay={() => demo(api.prevDay)}
           busy={busy}

@@ -55,14 +55,14 @@ test("3. Judge view: the step's sample answers in the dock just above the questi
   const mic = dock.indexOf('className={`mic-mid');
   assert.ok(samples > 0 && samples < card, "above the question card");
   assert.ok(card < mic, "the mic is still there, below");
-  assert.match(conversation, /const judgePhrases = judgeSamples\(s\?\.step, judge, done\);/);
+  assert.match(conversation, /const judgePhrases = judgeSamples\(s\?\.step, judge, done, c\.used\);/);
   // each shows the Telugu phrase with its English meaning, and tapping answers through demo mode's own path
   assert.match(dock, /<span lang="te">\{ph\.te\}<\/span>\s*<span className="en">\{ph\.en\}<\/span>/);
-  assert.match(conversation, /c\.demoSay\(te, en\);/, "the same call as demo mode: labelled as tapped, not spoken");
+  assert.match(conversation, /c\.demoSay\(te, en\)/, "the same call as demo mode: labelled as tapped, not spoken");
   assert.match(dock, /Sample answers \(tapped, not spoken\):/);
   // the mic is never switched off for Judge view: tapping only stops a listen in progress, so the answers cannot cross
   assert.doesNotMatch(conversation, /setDemo\(true\)[^\n]*judge|judge[^\n]*setDemo\(true\)/);
-  assert.match(conversation, /if \(c\.status === "listening"\) p\.recognizer\.abort\(\);/);
+  assert.match(readFileSync(new URL("../conversation/useConversation.ts", import.meta.url), "utf8"), /const demoSay = \(text: string, en\?: string\) => \{\s*if \(saving\.current\) return;\s*interrupt\(\);/);
   // demo mode's own block is not shown twice in Judge view
   assert.match(conversation, /\{c\.demo && !judge && !done && phrases\.length > 0 && \(/);
 });

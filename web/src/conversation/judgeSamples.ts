@@ -4,10 +4,19 @@ import type { Step } from "../../../shared/engine/conversation.ts";
 import type { Line } from "../../../shared/speech/lines.ts";
 import { DEMO_PHRASES, type DemoPhrase } from "./demoPhrases.ts";
 
-/** The sample answers for this step in Judge view: at every step that takes an answer; none when the conversation ended. */
-export function judgeSamples(step: Step | undefined, judge: boolean, done: boolean): DemoPhrase[] {
+/** Steps whose answer becomes a record (a report, a reading, a technician step): a sample used there once is hidden
+ *  for the rest of the conversation, so the same reading or step is never entered twice. Answers such as yes, no,
+ *  "that's all", "later" or "don't know" are needed again and again, so they stay. */
+const RECORD_STEPS: Step[] = ["report", "ask_reading", "ac_step"];
+const REPEATABLE = new Set(["అంతే", "తర్వాత", "తెలియదు"]);
+
+/** The sample answers for this step in Judge view: at every step that takes an answer; none when the conversation
+ *  ended; a record sample already used in this conversation (`used`: the Telugu phrases tapped) is hidden. */
+export function judgeSamples(step: Step | undefined, judge: boolean, done: boolean, used: readonly string[] = []): DemoPhrase[] {
   if (!judge || done || !step) return [];
-  return DEMO_PHRASES[step] ?? [];
+  const all = DEMO_PHRASES[step] ?? [];
+  if (!RECORD_STEPS.includes(step)) return all;
+  return all.filter((p) => REPEATABLE.has(p.te) || !used.includes(p.te));
 }
 
 /** The engine's "not understood" and "not heard" lines, by id. */

@@ -14,12 +14,20 @@ export interface Pausable {
 /** `rec` and `spk` are read on every call, so a provider switch (Sarvam ↔ browser) still takes effect. */
 export function pausable(rec: () => Recognizer, spk: () => Speaker): Pausable {
   let paused = false;
+  /** Bumped on every pause: a listening session that was running when the tab changed is cancelled, even if
+   *  the browser still reports words or an error afterwards (nothing is answered, nothing saved, no message). */
+  let pauses = 0;
   const recognizer: Recognizer = {
     get kind() {
       return rec().kind;
     },
     available: () => rec().available(),
-    listen: (onInterim) => (paused ? Promise.resolve<ListenResult>({ ok: false, reason: "aborted" }) : rec().listen(onInterim)),
+    listen: async (onInterim) => {
+      if (paused) return { ok: false, reason: "aborted" } satisfies ListenResult;
+      const at = pauses;
+      const r = await rec().listen(onInterim);
+      return at !== pauses || paused ? ({ ok: false, reason: "aborted" } satisfies ListenResult) : r;
+    },
     stop: () => rec().stop(),
     abort: () => rec().abort(),
     busy: () => rec().busy?.() ?? false,
@@ -37,6 +45,7 @@ export function pausable(rec: () => Recognizer, spk: () => Speaker): Pausable {
     pause() {
       if (paused) return;
       paused = true;
+      pauses++;
       rec().abort();
       spk().stop();
     },
