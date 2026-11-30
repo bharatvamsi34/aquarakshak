@@ -158,7 +158,7 @@ export function Conversation(p: ConversationProps) {
   const showCard = !!currentQ && !done;
   // Judge view: the voice stays Telugu, so the sample answers for this step are always offered (above the question
   // card), tapped answers are labelled as tapped exactly as in demo mode, and the mic stays on.
-  const judgePhrases = judgeSamples(s?.step, judge, done, c.used);
+  const judgePhrases = judgeSamples(s?.step, judge, done, c.used, c.reply?.buttons ?? []);
   // Judge view: after "I didn't understand" / "I couldn't hear", point to the sample answers.
   const retried = judge && !done && !!lastApp && lastApp.who === "app" && lastApp === c.turns[c.turns.length - 1] && isRetry(lastApp.lines);
   // the hook stops any listening and speaking first, and ignores the cancelled listening session
@@ -215,6 +215,7 @@ export function Conversation(p: ConversationProps) {
           <TurnView
             key={t.id}
             turn={t}
+            judge={judge}
             hideLast={showCard && t.id === lastApp?.id}
             editable={t.id === lastFarmerId && !done && c.status !== "saving"}
             editing={editing}
@@ -256,10 +257,10 @@ export function Conversation(p: ConversationProps) {
       )}
       <div ref={endRef} className="convo-end" />
 
-      <div className="dock" ref={dockRef}>
+      <div className={`dock ${done ? "done" : ""}`} ref={dockRef}>
         {judgePhrases.length > 0 && (
           <div className="judge-samples">
-            <div className="judge-samples-label en">Sample answers (tapped, not spoken):</div>
+            <div className="judge-samples-label en">Choose a sample answer to continue</div>
             <div className="judge-samples-list">
               {judgePhrases.map((ph) => (
                 <button key={ph.te} type="button" className="sample-answer" onClick={() => sampleSay(ph.te, ph.en)} disabled={c.status === "saving"}>
@@ -287,7 +288,25 @@ export function Conversation(p: ConversationProps) {
           </div>
         )}
 
-        {!done ? (
+        {!done && judge ? (
+          // Judge view: the sample answers are the main control; the mic is secondary, under them
+          <div className="mic-row judge-mic">
+            <div className="mic-alt">
+              <button type="button" className={`mic-mid ${micState}`} onClick={c.micTap} disabled={c.status === "saving" || !p.recognizer.available()} aria-label={c.status === "listening" ? "Stop listening" : "Speak in Telugu"}>
+                {c.status === "listening" ? "■" : "🎤"}
+              </button>
+              <span className="en mic-alt-label">or speak in Telugu</span>
+            </div>
+            <div className={`mic-status ${micState}`} role="status">
+              <span className="en">
+                {micState === "thinking" && c.status === "listening" ? "Understanding what you said…" : c.status === "listening" ? "Listening… speak now (tap ■ when done)" : c.status === "speaking" ? "Speaking…" : c.status === "saving" ? "Saving…" : "Ready"}
+              </span>
+              <span lang="te">
+                {micState === "thinking" && c.status === "listening" ? "అర్థం చేసుకుంటున్నాను…" : c.status === "listening" ? "వింటున్నాను… మాట్లాడండి" : c.status === "speaking" ? "చెబుతున్నాను…" : c.status === "saving" ? "సేవ్ చేస్తున్నాను…" : "సిద్ధం"}
+              </span>
+            </div>
+          </div>
+        ) : !done ? (
           <div className="mic-row">
             <button type="button" className={`mic-mid ${micState}`} onClick={c.micTap} disabled={c.status === "saving" || !p.recognizer.available()} aria-label={c.status === "listening" ? "Stop listening" : "Speak"}>
               {c.status === "listening" ? "■" : "🎤"}
@@ -346,8 +365,10 @@ export function Conversation(p: ConversationProps) {
   );
 }
 
-function TurnView(props: {
+export function TurnView(props: {
   turn: Turn;
+  /** Judge view: a tapped sample answer is two lines (English, Telugu) with a small "Tapped" tag, no Edit */
+  judge?: boolean;
   /** the last line is the current question, shown in the card instead */
   hideLast?: boolean;
   editable: boolean;
@@ -372,6 +393,17 @@ function TurnView(props: {
     );
   }
   const label = SOURCE_LABEL[t.source];
+  if (props.judge && t.source === "demo") {
+    return (
+      <div className="bubble farmer src-demo tapped">
+        <span className="tapped-line">
+          <span className="en tapped-en">{t.gloss}</span>
+          <span className="tapped-tag">Tapped</span>
+        </span>
+        <span className="said" lang="te">{t.text}</span>
+      </div>
+    );
+  }
   if (props.editable && props.editing !== null) {
     return (
       <form

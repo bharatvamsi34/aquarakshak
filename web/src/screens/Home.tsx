@@ -100,9 +100,12 @@ export function Home(p: HomeProps) {
                       />
                     </div>
                   )}
-                  <button type="button" className="primary-btn checkin-btn" onClick={() => p.onFollowUp(c)}>
-                    <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
-                  </button>
+                  {/* reported on the demo date itself: not due yet, so only the hint above, no Check in now */}
+                  {!sameDay && (
+                    <button type="button" className="primary-btn checkin-btn" onClick={() => p.onFollowUp(c)}>
+                      <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

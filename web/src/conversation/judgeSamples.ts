@@ -12,9 +12,18 @@ const REPEATABLE = new Set(["అంతే", "తర్వాత", "తెలి�
 
 /** The sample answers for this step in Judge view: at every step that takes an answer; none when the conversation
  *  ended; a record sample already used in this conversation (`used`: the Telugu phrases tapped) is hidden. */
-export function judgeSamples(step: Step | undefined, judge: boolean, done: boolean, used: readonly string[] = []): DemoPhrase[] {
+export function judgeSamples(
+  step: Step | undefined,
+  judge: boolean,
+  done: boolean,
+  used: readonly string[] = [],
+  buttons: readonly { te: string; en: string }[] = [],
+): DemoPhrase[] {
   if (!judge || done || !step) return [];
-  const all = DEMO_PHRASES[step] ?? [];
+  // a step that already shows answer buttons (the unit step, yes/no after two misses): those choices are not repeated as chips
+  const norm = (x: string) => x.trim().toLowerCase();
+  const shown = new Set(buttons.flatMap((b) => [norm(b.te), norm(b.en)]));
+  const all = (DEMO_PHRASES[step] ?? []).filter((p) => !shown.has(norm(p.te)) && !shown.has(norm(p.en)));
   if (!RECORD_STEPS.includes(step)) return all;
   return all.filter((p) => REPEATABLE.has(p.te) || !used.includes(p.te));
 }

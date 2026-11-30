@@ -49,17 +49,17 @@ test("2. Judge view: the same notice at the top of the conversation screen", () 
 });
 
 test("3. Judge view: the step's sample answers in the dock just above the question card; tapped as in demo mode; the mic stays", () => {
-  const dock = conversation.slice(conversation.indexOf('<div className="dock" ref={dockRef}>'));
+  const dock = conversation.slice(conversation.indexOf("ref={dockRef}>"));
   const samples = dock.indexOf("judge-samples");
   const card = dock.indexOf('className={`current-q');
   const mic = dock.indexOf('className={`mic-mid');
   assert.ok(samples > 0 && samples < card, "above the question card");
   assert.ok(card < mic, "the mic is still there, below");
-  assert.match(conversation, /const judgePhrases = judgeSamples\(s\?\.step, judge, done, c\.used\);/);
+  assert.match(conversation, /const judgePhrases = judgeSamples\(s\?\.step, judge, done, c\.used, c\.reply\?\.buttons \?\? \[\]\);/);
   // each shows the Telugu phrase with its English meaning, and tapping answers through demo mode's own path
   assert.match(dock, /<span lang="te">\{ph\.te\}<\/span>\s*<span className="en">\{ph\.en\}<\/span>/);
   assert.match(conversation, /c\.demoSay\(te, en\)/, "the same call as demo mode: labelled as tapped, not spoken");
-  assert.match(dock, /Sample answers \(tapped, not spoken\):/);
+  assert.match(dock, /Choose a sample answer to continue/);
   // the mic is never switched off for Judge view: tapping only stops a listen in progress, so the answers cannot cross
   assert.doesNotMatch(conversation, /setDemo\(true\)[^\n]*judge|judge[^\n]*setDemo\(true\)/);
   assert.match(readFileSync(new URL("../conversation/useConversation.ts", import.meta.url), "utf8"), /const demoSay = \(text: string, en\?: string\) => \{\s*if \(saving\.current\) return;\s*interrupt\(\);/);
@@ -72,7 +72,7 @@ test("4. Judge view: after 'not understood' or 'not heard', the hint to tap a sa
   assert.match(conversation, /const retried = judge && !done && [^\n]*isRetry\(lastApp\.lines\);/);
   assert.match(conversation, /\{retried && \(\s*<div className="judge-retry" role="note">\s*<span className="en">\{RETRY_HINT\}<\/span>/);
   // the hint is in the transcript, so the sample answers in the dock are below it
-  assert.ok(conversation.indexOf("judge-retry") < conversation.indexOf('<div className="dock" ref={dockRef}>'));
+  assert.ok(conversation.indexOf("judge-retry") < conversation.indexOf("ref={dockRef}>"));
 });
 
 test("5. README: the Judge view section says the same", () => {

@@ -90,7 +90,7 @@ test("Needs attention: reported today points to the forward arrow; reported afte
   const today = concern(1, "pond-2", "2026-11-30T09:00:00.000Z");
   const html = home({ followups: [today] });
   assert.match(inside(html, "followup-hint", "</div>"), /tap the → arrow on the demo date at the top/);
-  assert.match(html, /Check in now/);
+  assert.doesNotMatch(html, /Check in now|checkin-btn/, "reported today: only the hint, not due yet");
   const later = concern(2, "pond-2", "2026-12-02T09:00:00.000Z");
   const h2 = home({ followups: [later] });
   assert.doesNotMatch(h2, /Check in now/);
