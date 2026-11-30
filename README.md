@@ -73,6 +73,20 @@ by itself when the microphone is blocked or there is no speech recognition.)
    answers like బాగా తింటున్నాయి (eating well).
 5. Pick Pond 2 and try **📞 After the technician call**, then **✓ Checklist**.
 
+## For judges: English view
+
+The app opens in Telugu, as a farmer would use it. To read it in English, tap **Judge view (English)** in the top
+right of the header. Every label then shows English large with the Telugu small underneath. The voice stays Telugu and
+nothing else changes (demo mode is not turned on). The setting is remembered in this browser.
+
+Judge view also shows three things that are otherwise hidden:
+
+- **The seven-step flow** (Report, Recall, Ask, Measure, Guide, Save, Follow up) with the current step highlighted.
+- **Safety rules active**: one line under the header; tap it to see the rules (never names a disease, never suggests a
+  medicine or dose, never saves an unconfirmed reading, and the one verified rule, worded as on the warning card, with
+  its MPEDA source).
+- **Which rule fired and why**, on the low-oxygen warning card.
+
 ## Screens
 
 Phone size, demo mode, sample data. Every Telugu line has its English gloss underneath.

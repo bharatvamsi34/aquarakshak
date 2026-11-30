@@ -8,6 +8,8 @@ import { Home } from "./screens/Home.tsx";
 import { Conversation } from "./screens/Conversation.tsx";
 import { Recorder } from "./screens/Recorder.tsx";
 import { BottomNav, DiaryPicker, navTab } from "./components/BottomNav.tsx";
+import { JudgeToggle, SafetyStrip } from "./components/Judge.tsx";
+import { JudgeContext, useJudgeToggle } from "./judge.ts";
 import { Diary } from "./screens/Diary.tsx";
 import { Summary } from "./screens/Summary.tsx";
 import { BrowserRecognizer } from "./speech/browserRecognizer.ts";
@@ -45,6 +47,8 @@ export function App() {
     setScreen({ name: "home" });
   };
   const [error, setError] = useState<string | null>(null);
+  // Judge view (English): display only, remembered per visitor. Never touches the voice or demo mode.
+  const [judge, setJudge] = useJudgeToggle();
   const [busy, setBusy] = useState(false);
   const [speaker, setSpeaker] = useState<Speaker | null>(null);
 
@@ -131,14 +135,19 @@ export function App() {
   }, [selectedPondId, screen.name]);
 
   return (
-    <div className="app-root">
+    <JudgeContext.Provider value={judge}>
+    <div className={`app-root ${judge ? "judge" : ""}`}>
       <header className="topbar">
         <button type="button" className="brand" onClick={goHome}>
           <span className="brand-te" lang="te">ఆక్వా రక్షక్</span>
           <span className="brand-en">AquaRakshak</span>
         </button>
-        <ProviderBadges config={config} sarvamDown={sarvamDown} />
+        <div className="topbar-right">
+          <JudgeToggle on={judge} onChange={setJudge} />
+          <ProviderBadges config={config} sarvamDown={sarvamDown} />
+        </div>
       </header>
+      {judge && <SafetyStrip />}
 
       <div className="sample-banner" role="note">
         <span lang="te">నమూనా డేటా: ఈ చెరువులు, రికార్డులు ఉదాహరణ కోసం మాత్రమే.</span>
@@ -229,5 +238,6 @@ export function App() {
         <SafetyNotice />
       </footer>
     </div>
+    </JudgeContext.Provider>
   );
 }

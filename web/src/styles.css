@@ -477,3 +477,71 @@ button { min-height: var(--tap); }
 .demo-date .te-pair .en { font-size: .78rem; }
 .home { gap: var(--s4); }
 .mic-zone { padding-top: 0; }
+
+/* =====================================================================================================
+   Judge view (English): English large, Telugu small underneath. Display only.
+   ===================================================================================================== */
+.topbar-right { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.judge-toggle {
+  min-height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px 2px 4px;
+  border-radius: 999px; border: 1px solid rgba(255, 255, 255, .45); background: rgba(255, 255, 255, .12);
+  color: #fff; font-size: .72rem; font-weight: 700; white-space: nowrap;
+}
+.judge-knob { width: 26px; height: 16px; border-radius: 999px; background: rgba(255, 255, 255, .35); position: relative; flex: none; }
+.judge-knob::after { content: ""; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px; border-radius: 50%; background: #fff; transition: left .15s; }
+.judge-toggle.on { background: #fff; color: var(--brand); border-color: #fff; }
+.judge-toggle.on .judge-knob { background: var(--accent); }
+.judge-toggle.on .judge-knob::after { left: 12px; }
+
+/* English first and large, Telugu second and small, wherever a Telugu/English pair is shown */
+.judge .en { order: 1; font-size: var(--fs-md); font-weight: 600; color: inherit; }
+.judge [lang="te"] { order: 2; font-size: var(--fs-sm) !important; font-weight: 400; opacity: .78; }
+.judge .te-pair .te { order: 2; font-size: var(--fs-sm) !important; font-weight: 400; opacity: .78; }
+.judge .te-pair .en, .judge .bubble .en, .judge .current-q .en, .judge .big-btn .en, .judge .demo-phrase .en,
+.judge .mic-caption .en, .judge .primary-btn .en, .judge .mic-status .en { font-size: var(--fs-md); }
+.judge .current-q .en, .judge .urgent-banner strong + .en, .judge .safe-banner .en { font-size: var(--fs-lg); font-weight: 700; }
+.judge .mic-caption .en { font-size: var(--fs-xl); font-weight: 700; }
+.judge .big-btn .en { font-size: var(--fs-lg); font-weight: 700; }
+.judge h2, .judge h3 { display: flex; flex-direction: column; gap: 2px; }
+.judge .urgent-banner strong { order: 2; font-size: var(--fs-sm); }
+.judge .safe-banner strong { order: 2; font-size: var(--fs-sm); }
+.judge .urgent-banner .label-kind { order: 0; }
+.judge .rule-fired { order: 3; }
+.judge .nav-tab .en { font-size: var(--fs-sm); font-weight: 700; }
+.judge .nav-tab [lang="te"] { font-size: .7rem !important; }
+.judge .sample-banner .en { font-size: .78rem; }
+.judge .demo-date .te-pair .en { font-size: .95rem; }
+
+/* Safety rules strip: one line, expands on tap */
+.safety-strip { background: #e6f1f3; border-bottom: 1px solid var(--line); font-size: var(--fs-sm); }
+.safety-strip > summary { min-height: 36px; padding: 6px var(--s4); display: flex; align-items: center; gap: 6px; cursor: pointer; list-style: none; color: var(--brand); }
+.safety-strip > summary::-webkit-details-marker { display: none; }
+.safety-strip .strip-more { margin-left: auto; color: var(--muted); font-size: .75rem; }
+.safety-strip ul { margin: 0; padding: 0 var(--s4) var(--s3) 34px; display: grid; gap: 4px; }
+.safety-strip a { color: var(--brand-2); font-weight: 700; }
+
+/* Step indicator */
+.step-indicator { background: var(--card); border: 2px solid var(--brand); border-radius: var(--radius); padding: var(--s2) var(--s3); display: grid; gap: 6px; }
+.step-now { font-size: var(--fs-md); }
+.step-indicator ol { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.step-indicator li { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 1px; padding: 4px 1px; border-radius: 8px; background: #e3edf0; color: var(--muted); min-width: 0; }
+.step-indicator li .en { font-size: .6rem !important; font-weight: 600; overflow-wrap: anywhere; line-height: 1.15; }
+.step-indicator li [lang="te"] { font-size: .55rem !important; line-height: 1.15; }
+.step-num { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: .75rem; background: #fff; }
+.step-indicator li.past { background: #cfe9e2; color: #0b5a4a; }
+.step-indicator li.now { background: var(--brand); color: #fff; }
+.step-indicator li.now .step-num { background: #fff; color: var(--brand); }
+.judge .stages { display: none; }
+
+/* Which rule fired, on the warning card */
+.rule-fired { display: block; margin-top: 6px; padding: 6px 8px; border-radius: 8px; background: rgba(255, 255, 255, .14); border: 1px dashed rgba(255, 255, 255, .6); color: #fff; font-size: var(--fs-sm); font-weight: 600; }
+
+@media (max-width: 380px) {
+  .judge-toggle { font-size: .66rem; padding-right: 8px; }
+}
+.judge .voice-note, .judge .voice-note.en { font-size: var(--fs-xs); font-weight: 400; }
+.step-indicator li .en { hyphens: auto; -webkit-hyphens: auto; overflow-wrap: normal; word-break: normal; }
+/* the farmer's own words have no English version: they stay prominent in Judge view */
+.judge .farmer-words, .judge .te-pair .farmer-words, .judge .bubble .said { order: 0; font-size: var(--fs-md) !important; font-weight: 600; opacity: 1; }
+.judge .farmer-words + .en { font-size: var(--fs-xs); font-weight: 400; }
+.judge .mpeda-box a { order: 3; }

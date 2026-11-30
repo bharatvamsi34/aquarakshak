@@ -6,6 +6,8 @@ import { DEMO_PHRASES } from "../conversation/demoPhrases.ts";
 import { cannotListen } from "../../../shared/speech/lines.ts";
 import { useConversation, type Source, type Turn } from "../conversation/useConversation.ts";
 import { GuidancePanel } from "../components/GuidancePanel.tsx";
+import { StepIndicator } from "../components/Judge.tsx";
+import { useJudge } from "../judge.ts";
 import { TechChecklist } from "../components/TechChecklist.tsx";
 import type { ListenFailure, Recognizer, Speaker, VoiceMode } from "../speech/types.ts";
 
@@ -18,6 +20,9 @@ const STAGES = [
   { te: "సేవ్", en: "Save" },
   { te: "ఫాలో-అప్", en: "Follow up" },
 ];
+
+/** The Judge view step indicator: the same seven steps, with "Investigate" shown as "Ask" so it fits at 360 px. */
+const JUDGE_STAGES = STAGES.map((s) => (s.en === "Investigate" ? { ...s, en: "Ask" } : s));
 
 function stageOf(step: Step, saved: boolean): number {
   if (saved) return 6;
@@ -92,6 +97,7 @@ export function Conversation(p: ConversationProps) {
   const [editing, setEditing] = useState<string | null>(null);
   const [typing, setTyping] = useState("");
   const [showType, setShowType] = useState(false);
+  const judge = useJudge();
   // How the mic looks: listening (red pulse), thinking (the recording is being turned into text, or saving),
   // speaking (sound waves). Display only.
   const micState = c.status === "listening" ? (c.interim === "…" ? "thinking" : "listening") : c.status === "speaking" ? "speaking" : c.status === "saving" ? "thinking" : "";
@@ -134,6 +140,9 @@ export function Conversation(p: ConversationProps) {
             <span className="en">Pond not chosen yet</span>
           )}
         </div>
+        {judge && (p.mode === "emergency" || p.mode === "followup") && (
+          <StepIndicator stages={JUDGE_STAGES} current={p.mode === "followup" ? JUDGE_STAGES.length - 1 : stage} />
+        )}
         <ol className="stages" aria-label="Steps">
           {(p.mode === "emergency" ? STAGES : [MODE_STAGE[p.mode]]).map((st, i) => (
             <li key={st.en} className={p.mode !== "emergency" ? "now" : i < stage ? "past" : i === stage ? "now" : ""}>
