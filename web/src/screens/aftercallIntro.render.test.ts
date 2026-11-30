@@ -10,7 +10,7 @@ import type { AppConfig, PondOverview } from "../../../shared/types.ts";
 register(new URL("../../test/tsx-loader.mjs", import.meta.url));
 const { AfterCallIntro } = await import("./AfterCallIntro.tsx");
 const { Home } = await import("./Home.tsx");
-const { navTab } = await import("../components/BottomNav.tsx");
+const nav = await import("../nav.ts");
 
 const plain = (html: string) => html.replace(/<!-- -->/g, "").replace(/&#x27;/g, "'");
 
@@ -31,10 +31,11 @@ test("After the call intro never speaks or listens: the conversation opens only 
   const src = readFileSync(new URL("./AfterCallIntro.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(src, /speech\/|Recognizer|Speaker|useConversation|fetch\(|useEffect/);
   const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
-  // the tab and the Home tile both open the intro, not the conversation
-  assert.equal((app.match(/onAfterCall=\{\(\) => setScreen\(\{ name: "afterIntro", pondId: selectedPondId \}\)\}/g) ?? []).length, 2);
+  // the Home tile and the tab both open the intro, not the conversation
+  assert.equal((app.match(/onAfterCall=\{\(\) => setScreen\(\{ name: "afterIntro", pondId: selectedPondId \}\)\}/g) ?? []).length, 1);
+  assert.deepEqual(nav.tab(nav.initialNav({ name: "home" }), "aftercall", "pond-2").view, { name: "afterIntro", pondId: "pond-2" });
   assert.match(app, /<AfterCallIntro onStart=\{\(\) => openConversation\("aftercall"/);
-  assert.equal(navTab({ name: "afterIntro" }), "aftercall");
+  assert.equal(nav.navTab(nav.initialNav({ name: "afterIntro", pondId: null })), "aftercall");
 });
 
 const pond = (n: number): PondOverview => ({
@@ -45,8 +46,8 @@ const config: AppConfig = { speechProvider: "browser", sarvamKeySet: false, toda
 const noop = () => {};
 const home = (selectedPondId: string | null, openTasks: number) =>
   plain(renderToString(h(Home, {
-    config, ponds: [pond(1)], followups: [], selectedPondId, onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop,
-    openTasks, onFollowUp: noop, onOpenDiary: noop, onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
+    config, ponds: [pond(1)], followups: [], selectedPondId, onMic: noop, onAfterCall: noop, onChecklist: noop,
+    openTasks, onFollowUp: noop, onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
   })));
 
 test("Home: the Checklist tile is hidden until the chosen pond has a checklist", () => {

@@ -1,26 +1,24 @@
 import type { AppConfig, Concern, PondOverview } from "../../../shared/types.ts";
-import { PondCard } from "../components/PondCard.tsx";
 import { Te } from "../components/Te.tsx";
 import { dateEn, dateTe, dayIso } from "../format.ts";
-import { TechChecklist } from "../components/TechChecklist.tsx";
-import { isLaterDated, LaterDated } from "../components/LaterDated.tsx";
+import { isLaterDated } from "../components/LaterDated.tsx";
 
 export interface HomeProps {
   config: AppConfig | null;
   ponds: PondOverview[];
   followups: Concern[];
   selectedPondId: string | null;
-  onSelectPond: (id: string) => void;
   onMic: () => void;
   onAfterCall: () => void;
   onChecklist: () => void;
   openTasks: number;
   onFollowUp: (c: Concern) => void;
-  onOpenDiary: (pondId: string) => void;
   onResetDemo: () => void;
   onNextDay: () => void;
   onPrevDay: () => void;
   busy: boolean;
+  /** a conversation was left for another tab and not finished: the mic goes back to it */
+  convoInProgress?: boolean;
 }
 
 const istDay = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
@@ -51,13 +49,16 @@ function DemoDate({ today, offset, busy, onPrev, onNext }: { today: string; offs
 }
 
 export function Home(p: HomeProps) {
-  const pondName = (id: string) => p.ponds.find((x) => x.id === id);
   const today = p.config?.today ?? null;
+  const attention = needsAttention(p.followups, p.ponds, today);
   return (
     <main className="screen home">
       {today && <DemoDate today={today} offset={p.config?.dayOffset ?? 0} busy={p.busy} onPrev={p.onPrevDay} onNext={p.onNextDay} />}
       <section className="mic-zone">
-        <button type="button" className="mic-big" onClick={p.onMic} aria-label="Tap and speak">
+        {p.convoInProgress && (
+          <Te te="మాట్లాడుతున్న సంభాషణ ఆగి ఉంది. మైక్ నొక్కితే అక్కడే కొనసాగుతుంది." en="A conversation is paused. Tap the mic to continue it where you left off." className="convo-paused" />
+        )}
+        <button type="button" className="mic-big" onClick={p.onMic} aria-label={p.convoInProgress ? "Continue the conversation" : "Tap and speak"}>
           <MicIcon />
         </button>
         <Te te="నొక్కి మాట్లాడండి" en="Tap and speak" className="mic-caption" />
@@ -66,50 +67,29 @@ export function Home(p: HomeProps) {
           en="e.g. “Prawns in Pond 2 are off-feed”"
           className="mic-hint"
         />
-        <div className="row secondary-row">
-          <button type="button" onClick={p.onAfterCall}>
-            <span lang="te">📞 టెక్నీషియన్ ఏం చెప్పారు?</span>
-            <span className="en">After the technician call</span>
-          </button>
-          {/* shown only once the chosen pond has a checklist */}
-          {p.selectedPondId && p.openTasks > 0 && (
-            <button type="button" onClick={p.onChecklist}>
-              <span lang="te">✓ చెక్‌లిస్ట్ ({p.openTasks})</span>
-              <span className="en">Tick tasks by voice</span>
-            </button>
-          )}
-        </div>
       </section>
 
-      <section>
-        <Te as="h2" te="మీ చెరువులు" en="Your ponds" className="section-title" />
-        <div className="pond-list">
-          {p.ponds.map((pond) => (
-            <div key={pond.id} className="pond-slot">
-              <PondCard pond={pond} today={today} selected={pond.id === p.selectedPondId} onSelect={() => p.onSelectPond(pond.id)} />
-              {pond.id === p.selectedPondId && <TechChecklist pondId={pond.id} />}
-              <button type="button" className="diary-btn" onClick={() => p.onOpenDiary(pond.id)}>
-                <span lang="te">📖 డైరీ చూడండి</span> <span className="en">Open diary</span>
-              </button>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      <section>
-        <Te as="h2" te="తెరిచి ఉన్న సమస్యలు" en="Open follow-ups" className="section-title" />
-        {p.followups.length === 0 ? (
-          <Te te="ఏమీ లేవు" en="None right now" className="empty" />
+      {/* Needs attention: one card per pond with a follow-up due, directly under the microphone */}
+      <section className={`attention ${attention.length ? "" : "clear"}`} aria-label="Needs attention">
+        <h2 className="section-title attention-title">
+          <span className="te-pair">
+            <span className="te" lang="te">గమనించాల్సినవి</span>
+            <span className="en">Needs attention</span>
+          </span>
+          {attention.length > 0 && <span className="count-badge" aria-label={`${attention.length} due`}>{attention.length}</span>}
+        </h2>
+        {attention.length === 0 ? (
+          <Te te="అన్నీ బాగున్నాయి: ఈ రోజు అడగాల్సిన ఫాలో-అప్ లేదు." en="All clear: no follow-up due today." className="all-clear" />
         ) : (
           <ul className="followups">
-            {p.followups.map((c) => {
-              const pond = pondName(c.pondId);
-              // due for the selected date: reported on an earlier day. Reported today: not due yet.
-              // Reported after the selected date (the date was moved back): later-dated, no check-in offered.
-              const sameDay = today !== null && istDay(c.openedAt) === today;
-              const later = isLaterDated(c.openedAt, today);
-              return (
-                <li key={c.id}>
+            {attention.map(({ pond, concern: c, sameDay }) => (
+              <li key={c.pondId}>
+                <div className="followup-card">
+                  <div className="followup-pond">
+                    {pond && <span className="pond-num" aria-hidden>{pond.number}</span>}
+                    <Te te={pond?.nameTe ?? c.pondId} en={pond?.nameEn ?? c.pondId} />
+                  </div>
+                  <Te te={c.summaryTe} en={`${c.summaryEn} · reported ${dateEn(c.openedAt)}`} className="followup-text" />
                   {sameDay && (
                     <div className="followup-hint">
                       <Te
@@ -118,47 +98,76 @@ export function Home(p: HomeProps) {
                       />
                     </div>
                   )}
-                  {later && <LaterDated />}
-                  <button type="button" className={`followup-card ${later ? "later" : ""}`} onClick={() => p.onFollowUp(c)} disabled={later}>
-                    <Te te={pond?.nameTe ?? c.pondId} en={`${pond?.nameEn ?? c.pondId} · opened ${dateEn(c.openedAt)}`} />
-                    <Te te={c.summaryTe} en={c.summaryEn} className="followup-text" />
-                    {later ? (
-                      <span className="followup-cta">
-                        <span lang="te">ఈ తేదీకి ఇంకా రాలేదు</span> <span className="en">Not due on this date</span>
-                      </span>
-                    ) : (
-                      <span className="followup-cta">
-                        <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
-                      </span>
-                    )}
+                  <button type="button" className="primary-btn checkin-btn" onClick={() => p.onFollowUp(c)}>
+                    <span lang="te">ఇప్పుడు అడగండి</span> <span className="en">Check in now</span>
                   </button>
-                </li>
-              );
-            })}
+                </div>
+              </li>
+            ))}
           </ul>
         )}
       </section>
 
-      <details className="demo-tools">
-        <summary>
-          <span lang="te">డెమో సాధనాలు</span> <span className="en">Demo tools (for testing)</span>
-        </summary>
+      <section className="row secondary-row">
+        <button type="button" onClick={p.onAfterCall}>
+          <span lang="te">📞 టెక్నీషియన్ ఏం చెప్పారు?</span>
+          <span className="en">After the technician call</span>
+        </button>
+        {/* shown only once the chosen pond has a checklist */}
+        {p.selectedPondId && p.openTasks > 0 && (
+          <button type="button" onClick={p.onChecklist}>
+            <span lang="te">✓ చెక్‌లిస్ట్ ({p.openTasks})</span>
+            <span className="en">Tick tasks by voice</span>
+          </button>
+        )}
+      </section>
+
+      <section className="demo-tools" aria-label="Demo tools">
+        <h2 className="section-title">
+          <span className="te-pair">
+            <span className="te" lang="te">డెమో సాధనాలు</span>
+            <span className="en">Demo tools (for testing)</span>
+          </span>
+        </h2>
         <Te
           te="డెమో తేదీని మార్చడానికి పైన ఉన్న ← → బాణాలు నొక్కండి. రీసెట్ నమూనా డేటాను, తేదీని మొదటికి తెస్తుంది."
           en="To change the demo date, use the ← → arrows at the top. Reset puts the sample data and the date back."
           className="demo-tools-note"
         />
-        <div className="row">
-          <button type="button" onClick={p.onResetDemo} disabled={p.busy}>
-            <span lang="te">డెమో రీసెట్</span> <span className="en">Reset demo</span>
-          </button>
-        </div>
+        <button type="button" className="reset-btn" onClick={p.onResetDemo} disabled={p.busy}>
+          <span lang="te">↺ డెమో రీసెట్</span> <span className="en">Reset demo</span>
+        </button>
         {p.config?.recorder && (
           <a className="link-btn small" href="#/record">🎙 Record Telugu voice clips (one-time setup, not part of the demo)</a>
         )}
-      </details>
+      </section>
     </main>
   );
+}
+
+export interface Attention {
+  pond: PondOverview | undefined;
+  concern: Concern;
+  /** reported on the demo date itself: shown with a hint to move the date forward */
+  sameDay: boolean;
+}
+
+/**
+ * One card per pond with an open follow-up, in pond order. A follow-up reported after the selected demo date
+ * (the date was moved back) is not due, so it is left out here; it stays marked later-dated in the pond's diary.
+ * When a pond has more than one, the most recently reported one is asked about.
+ */
+export function needsAttention(followups: Concern[], ponds: PondOverview[], today: string | null): Attention[] {
+  const byPond = new Map<string, Concern>();
+  for (const c of followups) {
+    if (isLaterDated(c.openedAt, today)) continue;
+    const had = byPond.get(c.pondId);
+    if (!had || c.openedAt > had.openedAt) byPond.set(c.pondId, c);
+  }
+  const num = (id: string) => ponds.find((x) => x.id === id)?.number ?? 99;
+  return [...byPond.values()]
+    .sort((x, y) => num(x.pondId) - num(y.pondId))
+    .map((c) => ({ pond: ponds.find((x) => x.id === c.pondId), concern: c, sameDay: today !== null && istDay(c.openedAt) === today }));
 }
 
 function MicIcon() {

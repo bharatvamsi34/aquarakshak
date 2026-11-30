@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { AppConfig, Concern, PondOverview } from "../../shared/types.ts";
 import type { ChecklistItem, Ctx, Mode } from "../../shared/engine/conversation.ts";
 import { api } from "./api.ts";
@@ -8,7 +8,10 @@ import { Home } from "./screens/Home.tsx";
 import { Conversation } from "./screens/Conversation.tsx";
 import { Recorder } from "./screens/Recorder.tsx";
 import { AfterCallIntro } from "./screens/AfterCallIntro.tsx";
-import { BottomNav, DiaryPicker, navTab } from "./components/BottomNav.tsx";
+import { BottomNav } from "./components/BottomNav.tsx";
+import { Ponds } from "./screens/Ponds.tsx";
+import { pausable } from "./conversation/pausable.ts";
+import * as nav from "./nav.ts";
 import { JudgeToggle, SafetyStrip } from "./components/Judge.tsx";
 import { JudgeContext, useJudgeToggle } from "./judge.ts";
 import { Diary } from "./screens/Diary.tsx";
@@ -19,16 +22,7 @@ import type { Recognizer, Speaker } from "./speech/types.ts";
 import { SarvamRecognizer, SarvamSpeaker } from "./speech/sarvam.ts";
 import { FallbackRecognizer } from "./speech/fallback.ts";
 
-type Screen =
-  | { name: "home" }
-  | { name: "conversation"; key: number; mode: Mode; pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }
-  | { name: "diary"; pondId: string }
-  | { name: "diaryPick" }
-  | { name: "afterIntro"; pondId: string | null }
-  | { name: "summary"; pondId: string; diaryId: number | null; back?: "diary" | "home" }
-  | { name: "record" };
-
-const fromHash = (): Screen => (window.location.hash === "#/record" ? { name: "record" } : { name: "home" });
+const fromHash = (): nav.View => (window.location.hash === "#/record" ? { name: "record" } : { name: "home" });
 
 const DAY_MS = 86_400_000;
 
@@ -41,14 +35,20 @@ export function App() {
   const [pondsAsOf, setPondsAsOf] = useState<PondOverview[]>([]);
   const [followups, setFollowups] = useState<Concern[]>([]);
   const [selectedPondId, setSelectedPondId] = useState<string | null>(null);
-  const [screen, setScreen] = useState<Screen>(fromHash);
+  // The screen showing, and the conversation kept alive across tab changes (see nav.ts).
+  const [navState, setNav] = useState<nav.Nav>(() => nav.initialNav(fromHash()));
+  const screen = navState.view;
+  const setScreen = (v: nav.View) => setNav((n) => nav.go(n, v));
   useEffect(() => {
-    const onHash = () => setScreen(fromHash());
+    const onHash = () => setNav((n) => nav.go(n, fromHash()));
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const goHome = () => {
+  const clearHash = () => {
     if (window.location.hash) history.replaceState(null, "", window.location.pathname);
+  };
+  const goHome = () => {
+    clearHash();
     setScreen({ name: "home" });
   };
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +128,32 @@ export function App() {
   };
 
   const openConversation = (mode: Mode, opts: { pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }) =>
-    setScreen({ name: "conversation", key: Date.now(), mode, ...opts });
+    setNav((n) => nav.open(n, { key: Date.now(), mode, ...opts }));
+
+  // The conversation's mic and voice, through a pause switch: while another tab shows, it neither listens nor speaks.
+  const speech = useRef({ recognizer, speaker });
+  speech.current = { recognizer, speaker };
+  const convoKey = navState.convo?.key ?? null;
+  const convoSpeech = useMemo(
+    () => (convoKey === null ? null : pausable(() => speech.current.recognizer, () => speech.current.speaker!)),
+    [convoKey],
+  );
+  const showingConvo = screen.name === "conversation";
+  useEffect(() => {
+    if (!convoSpeech) return;
+    if (showingConvo) convoSpeech.resume();
+    else convoSpeech.pause();
+  }, [convoSpeech, showingConvo]);
+  const onConvoDone = useCallback((done: boolean) => setNav((n) => nav.setDone(n, done)), []);
+
+  // Every screen or tab change starts at the top. Back in a conversation, at its newest message instead.
+  // (A layout effect: it runs before the screens' own scrolling.)
+  const viewKey = [screen.name, "pondId" in screen ? screen.pondId : "", convoKey ?? ""].join(":");
+  useLayoutEffect(() => {
+    if (screen.name === "conversation") window.scrollTo(0, document.documentElement.scrollHeight);
+    else window.scrollTo(0, 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewKey]);
 
   // Open checklist tasks for the selected pond (ordinary actions only; medicine items are never tasks).
   const [openTasks, setOpenTasks] = useState<ChecklistItem[]>([]);
@@ -173,13 +198,12 @@ export function App() {
           ponds={ponds}
           followups={followups}
           selectedPondId={selectedPondId}
-          onSelectPond={setSelectedPondId}
-          onMic={() => openConversation("emergency", { pondId: selectedPondId, listenFirst: true })}
+          convoInProgress={nav.inProgress(navState)}
+          onMic={() => setNav((n) => nav.mic(n, Date.now(), selectedPondId))}
           onAfterCall={() => setScreen({ name: "afterIntro", pondId: selectedPondId })}
           onChecklist={() => openConversation("checklist", { pondId: selectedPondId, checklist: openTasks, listenFirst: false })}
           openTasks={openTasks.length}
-          onFollowUp={(c) => openConversation("followup", { pondId: c.pondId, concern: c, listenFirst: false })}
-          onOpenDiary={(pondId) => setScreen({ name: "diary", pondId })}
+          onFollowUp={(c) => setNav((n) => nav.followUp(n, Date.now(), c))}
           onResetDemo={() => demo(api.resetDemo)}
           onNextDay={() => demo(api.nextDay)}
           onPrevDay={() => demo(api.prevDay)}
@@ -187,22 +211,29 @@ export function App() {
         />
       )}
 
-      {screen.name === "conversation" && speaker && ponds.length > 0 && (
-        <Conversation
-          key={screen.key}
-          ponds={ponds}
-          ctx={ctx}
-          recognizer={recognizer}
-          speaker={speaker}
-          mode={screen.mode}
-          pondId={screen.pondId}
-          concern={screen.concern}
-          checklist={screen.checklist}
-          listenFirst={screen.listenFirst}
-          onSaved={() => void refresh()}
-          onHome={goHome}
-          onSummary={(pondId, diaryId) => setScreen({ name: "summary", pondId, diaryId })}
-        />
+      {/* Kept mounted while another tab shows (hidden and paused), so a tab change never restarts or erases it. */}
+      {navState.convo && convoSpeech && speaker && ponds.length > 0 && (
+        <div className="convo-host" hidden={!showingConvo}>
+          <Conversation
+            key={navState.convo.key}
+            ponds={ponds}
+            ctx={ctx}
+            recognizer={convoSpeech.recognizer}
+            speaker={convoSpeech.speaker}
+            mode={navState.convo.mode}
+            pondId={navState.convo.pondId}
+            concern={navState.convo.concern}
+            checklist={navState.convo.checklist}
+            listenFirst={navState.convo.listenFirst}
+            onSaved={() => void refresh()}
+            onDone={onConvoDone}
+            onHome={() => {
+              clearHash();
+              setNav(nav.endConvo);
+            }}
+            onSummary={(pondId, diaryId) => setScreen({ name: "summary", pondId, diaryId })}
+          />
+        </div>
       )}
 
       {screen.name === "diary" && (
@@ -210,7 +241,7 @@ export function App() {
           key={screen.pondId}
           pondId={screen.pondId}
           today={config?.today ?? null}
-          onBack={goHome}
+          onBack={() => setScreen({ name: "ponds" })}
           onSummary={(diaryId) => setScreen({ name: "summary", pondId: screen.pondId, diaryId, back: "diary" })}
         />
       )}
@@ -230,10 +261,12 @@ export function App() {
         <AfterCallIntro onStart={() => openConversation("aftercall", { pondId: screen.pondId, listenFirst: false })} />
       )}
 
-      {screen.name === "diaryPick" && (
-        <DiaryPicker
+      {/* The Ponds tab: always the list first; a card opens that pond's diary */}
+      {screen.name === "ponds" && (
+        <Ponds
           ponds={ponds}
-          onPick={(pondId) => {
+          today={config?.today ?? null}
+          onOpen={(pondId) => {
             setSelectedPondId(pondId);
             setScreen({ name: "diary", pondId });
           }}
@@ -241,10 +274,11 @@ export function App() {
       )}
 
       <BottomNav
-        active={navTab(screen)}
-        onHome={goHome}
-        onDiary={() => setScreen(selectedPondId ? { name: "diary", pondId: selectedPondId } : { name: "diaryPick" })}
-        onAfterCall={() => setScreen({ name: "afterIntro", pondId: selectedPondId })}
+        active={nav.navTab(navState)}
+        onTab={(t) => {
+          clearHash();
+          setNav((n) => nav.tab(n, t, selectedPondId));
+        }}
       />
 
       <footer className="footer">

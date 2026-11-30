@@ -6,6 +6,7 @@ import { api } from "../api.ts";
 import { dateEn, dateTe, timeEn } from "../format.ts";
 import { isLaterDated, LaterDated } from "../components/LaterDated.tsx";
 import { SampleBadge } from "../components/Badges.tsx";
+import { TechChecklist } from "../components/TechChecklist.tsx";
 import { READING_SOURCE, TECH_LABEL } from "../../../shared/engine/aftercall.ts";
 
 const PARAM_SHORT: Record<string, string> = { do: "DO", ph: "pH", temp: "Temp", salinity: "Salinity", ammonia: "Ammonia" };
@@ -32,7 +33,9 @@ export function Diary({ pondId, today = null, onBack, onSummary }: { pondId: str
 
   return (
     <main className="screen diary">
-      <button type="button" className="link-btn" onClick={onBack}>← Home</button>
+      <button type="button" className="link-btn" onClick={onBack}>
+        ← <span lang="te">చెరువులు</span> <span className="en">Ponds</span>
+      </button>
       {err && <div className="error-banner">{err}</div>}
       {data && (
         <>
@@ -44,6 +47,7 @@ export function Diary({ pondId, today = null, onBack, onSummary }: { pondId: str
             <span lang="te">టెక్నీషియన్ సారాంశం</span>
             <span className="en">Technician summary</span>
           </button>
+          <TechChecklist pondId={pondId} />
           {[...byDay.entries()].map(([d, items]) => (
             <section key={d} className={`diary-day ${isLaterDated(d, today) ? "later" : ""}`}>
               <h3>

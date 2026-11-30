@@ -2,6 +2,7 @@
 // (React's renderToString; .tsx is transpiled by web/test/tsx-loader.mjs with the project's TypeScript).
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { register } from "node:module";
 import { createElement as h } from "react";
 import { renderToString } from "react-dom/server";
@@ -11,7 +12,8 @@ import { assess } from "../../../shared/engine/guidance.ts";
 register(new URL("../../test/tsx-loader.mjs", import.meta.url));
 const { Home } = await import("./Home.tsx");
 const { Entry } = await import("./Diary.tsx");
-const { BottomNav, DiaryPicker, navTab } = await import("../components/BottomNav.tsx");
+const { BottomNav } = await import("../components/BottomNav.tsx");
+const nav = await import("../nav.ts");
 const { GuidancePanel } = await import("../components/GuidancePanel.tsx");
 const { TECH_LABEL, READING_SOURCE } = await import("../../../shared/engine/aftercall.ts");
 
@@ -24,7 +26,7 @@ const noop = () => {};
 const home = (over: { recorder?: boolean; followups?: Concern[] } = {}) =>
   renderToString(h(Home, {
     config: config(over.recorder ?? false), ponds: [pond(1), pond(2)], followups: over.followups ?? [], selectedPondId: null,
-    onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop, onOpenDiary: noop,
+    onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop, 
     onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
   }));
 const before = (html: string, marker: string) => html.slice(0, html.indexOf(marker));
@@ -35,68 +37,194 @@ const inside = (html: string, open: string, close: string) => {
 
 // ---- 2. Demo tools ----
 
-test("Home: the demo date tile has a back and a forward arrow; back is disabled at the real today; Reset demo stays in closed Demo tools", () => {
+test("Home, top to bottom: demo date with arrows, the big mic, Needs attention, After the call, Demo tools with Reset", () => {
   const html = home();
+  const order = ["demo-date", "mic-big", 'aria-label="Needs attention"', "After the technician call", 'aria-label="Demo tools"', "Reset demo"];
+  const at = order.map((m) => html.indexOf(m));
+  for (let i = 0; i < at.length; i++) assert.ok(at[i] >= 0, order[i]);
+  assert.deepEqual([...at].sort((x, y) => x - y), at, "in this order");
+  // no pond cards and no Open diary buttons on Home
+  assert.doesNotMatch(html, /pond-card|diary-btn|Open diary|Your ponds/);
+  // the date tile: back disabled at the real today, forward enabled; the old button is gone everywhere
   const top = before(html, "mic-big");
   assert.match(top, /Demo date: <strong>/);
-  assert.match(top, /class="date-arrow"[^>]*aria-label="Back one day \(not before today\)"/);
   assert.match(top, /class="date-arrow" disabled=""[^>]*aria-label="Back one day/, "back disabled at today");
   assert.match(top, /class="date-arrow"[^>]*aria-label="Forward one day"/);
   assert.doesNotMatch(top, /aria-label="Forward one day"[^>]*disabled/);
-  assert.doesNotMatch(html, /Simulate next day|next-day-btn/, "the old button is gone everywhere");
-  assert.doesNotMatch(top, /Reset demo/, "no Reset at the top");
-  assert.match(html, /<details class="demo-tools">/);
-  assert.doesNotMatch(html, /<details class="demo-tools" open/, "closed by default");
-  const tools = inside(html, '<details class="demo-tools">', "</details>");
-  assert.match(tools, /Reset demo/);
+  assert.doesNotMatch(html, /Simulate next day|next-day-btn/);
+  // Demo tools: an always-visible box with a clearly outlined Reset button
+  assert.doesNotMatch(html, /<details/);
+  const tools = inside(html, 'aria-label="Demo tools"', "</section>");
+  assert.match(tools, /class="reset-btn"/);
   assert.match(tools, /use the ← → arrows at the top/);
   // a day ahead: the back arrow is enabled
   const ahead = renderToString(h(Home, {
     config: { ...config(false), today: "2026-12-01", dayOffset: 1 }, ponds: [pond(1)], followups: [], selectedPondId: null,
-    onSelectPond: noop, onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop, onOpenDiary: noop,
+    onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: noop,
     onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
   }));
   assert.doesNotMatch(ahead, /class="date-arrow" disabled=""[^>]*aria-label="Back one day/);
 });
 
-test("Home: a follow-up reported today points to the forward arrow; one reported after the selected date is later-dated, not offered", () => {
-  const today: Concern = { id: 1, pondId: "pond-2", openedAt: "2026-11-30T09:00:00.000Z", status: "open", symptoms: [], summaryEn: "Off-feed", summaryTe: "మేత తినడం లేదు", closedAt: null, isSample: false };
+const concern = (id: number, pondId: string, openedAt: string): Concern => ({
+  id, pondId, openedAt, status: "open", symptoms: [], summaryEn: `Off-feed ${id}`, summaryTe: "మేత తినడం లేదు", closedAt: null, isSample: false,
+});
+
+test("Needs attention: an amber block with a count, one card per pond with its name and Check in now; a quiet all-clear line when nothing is due", () => {
+  const clear = home();
+  assert.match(inside(clear, 'aria-label="Needs attention"', "</section>"), /All clear: no follow-up due today./);
+  assert.doesNotMatch(clear, /count-badge|Check in now/);
+  const html = home({ followups: [concern(1, "pond-2", "2026-11-28T09:00:00.000Z"), concern(2, "pond-1", "2026-11-29T09:00:00.000Z"), concern(3, "pond-2", "2026-11-29T05:00:00.000Z")] });
+  const block = inside(html, 'aria-label="Needs attention"', "</section>");
+  assert.match(html, /<section class="attention " aria-label="Needs attention">/, "the amber block (not the quiet one)");
+  assert.match(clear, /<section class="attention clear" aria-label="Needs attention">/);
+  assert.match(block, /class="count-badge"[^>]*>2</, "two ponds");
+  assert.equal((block.match(/Check in now/g) ?? []).length, 2, "one card per pond");
+  assert.ok(block.indexOf("Pond 1") < block.indexOf("Pond 2"), "in pond order");
+  assert.match(block, /Off-feed 3/, "pond 2: its most recent follow-up");
+  assert.doesNotMatch(block, /Off-feed 1/);
+  assert.doesNotMatch(block, /All clear/);
+});
+
+test("Needs attention: reported today points to the forward arrow; reported after the selected date is not due, so not offered", () => {
+  const today = concern(1, "pond-2", "2026-11-30T09:00:00.000Z");
   const html = home({ followups: [today] });
   assert.match(inside(html, "followup-hint", "</div>"), /tap the → arrow on the demo date at the top/);
   assert.match(html, /Check in now/);
-  const later: Concern = { ...today, id: 2, openedAt: "2026-12-02T09:00:00.000Z" };
+  const later = concern(2, "pond-2", "2026-12-02T09:00:00.000Z");
   const h2 = home({ followups: [later] });
-  assert.match(h2, /Later-dated: after the demo date/);
-  assert.match(h2, /class="followup-card later" disabled=""/);
-  assert.match(h2, /Not due on this date/);
   assert.doesNotMatch(h2, /Check in now/);
-  const earlier: Concern = { ...today, id: 3, openedAt: "2026-11-28T09:00:00.000Z" };
-  const h3 = home({ followups: [earlier] });
-  assert.doesNotMatch(h3, /followup-hint|Later-dated/, "due: no hint, no mark");
+  assert.match(h2, /All clear/);
+  const h3 = home({ followups: [concern(3, "pond-2", "2026-11-28T09:00:00.000Z")] });
+  assert.doesNotMatch(h3, /followup-hint/, "due: no hint");
   assert.match(h3, /Check in now/);
 });
 
-// ---- 3. Open diary button and bottom navigation ----
+// ---- 3. Check in now, tabs, the Ponds tab ----
 
-test("Home: Open diary is a full-width button on each pond card", () => {
-  const html = home();
-  assert.equal((html.match(/class="diary-btn"/g) ?? []).length, 2);
-  assert.doesNotMatch(html, /class="link-btn"[^>]*>[^<]*<span[^>]*>[^<]*డైరీ/);
+/** Every element in a React element tree (function components are not expanded). */
+function walk(el: unknown, out: { type: unknown; props: Record<string, unknown> }[] = []) {
+  if (Array.isArray(el)) el.forEach((x) => walk(x, out));
+  else if (el && typeof el === "object" && "props" in el) {
+    const e = el as { type: unknown; props: Record<string, unknown> };
+    out.push(e);
+    walk(e.props.children, out);
+  }
+  return out;
+}
+
+test("Check in now opens the follow-up for that card's own pond", () => {
+  const c1 = concern(7, "pond-1", "2026-11-29T09:00:00.000Z");
+  const c2 = concern(8, "pond-2", "2026-11-28T09:00:00.000Z");
+  const asked: Concern[] = [];
+  const tree = Home({
+    config: config(false), ponds: [pond(1), pond(2)], followups: [c2, c1], selectedPondId: "pond-1",
+    onMic: noop, onAfterCall: noop, onChecklist: noop, openTasks: 0, onFollowUp: (c) => asked.push(c),
+    onResetDemo: noop, onNextDay: noop, onPrevDay: noop, busy: false,
+  });
+  const buttons = walk(tree).filter((e) => e.props.className === "primary-btn checkin-btn");
+  assert.equal(buttons.length, 2);
+  // the second card is Pond 2 (pond order), even though Pond 1 is the chosen pond
+  (buttons[1].props.onClick as () => void)();
+  assert.deepEqual(asked.map((c) => c.id), [8]);
+  const opened = nav.followUp(nav.initialNav({ name: "home" }), 42, asked[0]);
+  assert.equal(opened.view.name, "conversation");
+  assert.equal(opened.convo?.mode, "followup");
+  assert.equal(opened.convo?.pondId, "pond-2", "the card's pond, not the chosen one");
+  assert.equal(opened.convo?.concern?.id, 8);
 });
 
-test("bottom navigation: Home, Diary and After the call, with the current screen marked", () => {
-  const html = renderToString(h(BottomNav, { active: "diary", onHome: noop, onDiary: noop, onAfterCall: noop }));
-  for (const label of ["Home", "Diary", "After the call"]) assert.match(html, new RegExp(`>${label}<`));
+test("switching tabs does not restart or erase a conversation in progress", () => {
+  let n = nav.mic(nav.initialNav({ name: "home" }), 1, "pond-2");
+  const convo = n.convo;
+  assert.equal(n.view.name, "conversation");
+  for (const t of ["ponds", "home", "aftercall", "home"] as const) {
+    n = nav.tab(n, t, "pond-2");
+    assert.notEqual(n.view.name, "conversation");
+    assert.equal(n.convo, convo, `still the same conversation after the ${t} tab`);
+    assert.ok(nav.inProgress(n));
+  }
+  // Home's mic goes back to it: same conversation (same key), not a new one
+  n = nav.mic(n, 2, "pond-1");
+  assert.equal(n.view.name, "conversation");
+  assert.equal(n.convo, convo);
+  assert.equal(n.convo?.key, 1);
+  // After the call in progress: its tab goes back to it, not to the intro
+  let a = nav.open(nav.initialNav({ name: "home" }), { key: 5, mode: "aftercall", pondId: "pond-1", listenFirst: false });
+  a = nav.tab(nav.tab(a, "home", null), "aftercall", null);
+  assert.equal(a.view.name, "conversation");
+  assert.equal(a.convo?.key, 5);
+  // once finished, leaving lets it go; the next mic tap starts a new report
+  let d = nav.setDone(nav.mic(nav.initialNav({ name: "home" }), 9, null), true);
+  d = nav.tab(d, "ponds", null);
+  assert.equal(d.convo, null);
+  assert.equal(nav.mic(d, 10, null).convo?.key, 10);
+  // the app keeps the conversation mounted (hidden) while another tab shows, and pauses its mic and voice
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.match(app, /<div className="convo-host" hidden=\{!showingConvo\}>\s*<Conversation\s+key=\{navState\.convo\.key\}/);
+  assert.match(app, /recognizer=\{convoSpeech\.recognizer\}\s+speaker=\{convoSpeech\.speaker\}/);
+  assert.match(app, /else convoSpeech\.pause\(\);/);
+});
+
+test("the Ponds tab always opens the pond list, never a pond's diary directly", () => {
+  // from Home, from a pond's diary, from its summary, with a pond chosen: always the list
+  const starts: import("../nav.ts").View[] = [{ name: "home" }, { name: "diary", pondId: "pond-2" }, { name: "summary", pondId: "pond-2", diaryId: 3 }, { name: "afterIntro", pondId: "pond-2" }];
+  for (const v of starts) {
+    const n = nav.tab(nav.initialNav(v), "ponds", "pond-2");
+    assert.deepEqual(n.view, { name: "ponds" }, v.name);
+    assert.equal(nav.navTab(n), "ponds");
+  }
+  assert.equal(nav.navTab(nav.initialNav({ name: "diary", pondId: "pond-2" })), "ponds", "a diary belongs to the Ponds tab");
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(app, /diaryPick|DiaryPicker/);
+  assert.match(app, /onBack=\{\(\) => setScreen\(\{ name: "ponds" \}\)\}/, "the diary's back goes to the list");
+});
+
+test("Ponds tab: one tappable card per pond with its facts and Open diary, no Sample badge, then a disabled Add pond card", async () => {
+  const { Ponds } = await import("./Ponds.tsx");
+  const p2 = { ...pond(2), openConcerns: 1, lastDo: { value: 2.8, unit: "mg/L", takenAt: "2026-11-29T04:00:00.000Z" }, lastFeed: { date: "2026-11-29", qtyKg: 24 } } as unknown as PondOverview;
+  const p1 = { ...pond(1), lastDo: { value: 5.1, unit: "mg/L", takenAt: "2026-11-29T04:00:00.000Z" } } as unknown as PondOverview;
+  const html = renderToString(h(Ponds, { ponds: [p1, p2], today: "2026-11-30", onOpen: noop })).replace(/<!-- -->/g, "");
+  assert.match(html, /<h2 class="te-pair section-title"><span class="te" lang="te">చెరువులు<\/span><span class="en" lang="en">Ponds<\/span><\/h2>/);
+  const cards = html.split('<button type="button" class="pond-card"').slice(1);
+  assert.equal(cards.length, 2, "one card per pond");
+  for (const c of cards) {
+    assert.match(c, /Crop day/);
+    assert.match(c, /Last oxygen \(DO\)/);
+    assert.match(c, /Last feed/);
+    assert.match(c, /Open diary<\/span><span class="chevron" aria-hidden="true">›<\/span>/, "Open diary with a chevron inside the card");
+  }
+  assert.match(cards[0], /class="do-state ok"/);
+  assert.match(cards[1], /class="do-state low"/);
+  assert.match(cards[1], /1 open concern/);
+  assert.doesNotMatch(cards[0], /open concern/);
+  assert.doesNotMatch(html, /Sample data|sample-badge/i, "no Sample badge on the cards");
+  assert.match(html, /class="pond-card add-pond" disabled=""[^>]*>.*Add pond, coming soon/);
+  assert.ok(html.indexOf("add-pond") > html.lastIndexOf('class="pond-card"'), "after the pond cards");
+  // the whole card is the button: tapping it opens that pond's diary
+  const opened: string[] = [];
+  const tree = Ponds({ ponds: [p1, p2], today: "2026-11-30", onOpen: (id) => opened.push(id) });
+  const cardEls = walk(tree).filter((e) => typeof e.type === "function" && (e.type as { name: string }).name === "PondCard");
+  (cardEls[1].props.onOpen as () => void)();
+  assert.deepEqual(opened, ["pond-2"]);
+});
+
+test("bottom navigation: Home, Ponds (చెరువులు) and After the call, with the current screen marked", () => {
+  const html = renderToString(h(BottomNav, { active: "ponds", onTab: noop }));
+  for (const label of ["Home", "Ponds", "చెరువులు", "After the call"]) assert.match(html, new RegExp(`>${label}<`));
+  assert.doesNotMatch(html, /Diary|డైరీ/);
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
-  assert.match(html, /class="nav-tab active"[^>]*aria-current="page"[^>]*>.*?Diary/);
-  assert.equal(navTab({ name: "home" }), "home");
-  assert.equal(navTab({ name: "diary" }), "diary");
-  assert.equal(navTab({ name: "summary" }), "diary");
-  assert.equal(navTab({ name: "diaryPick" }), "diary");
-  assert.equal(navTab({ name: "conversation", mode: "aftercall" }), "aftercall");
-  assert.equal(navTab({ name: "conversation", mode: "emergency" }), null);
-  const pick = renderToString(h(DiaryPicker, { ponds: [pond(1), pond(2)], onPick: noop }));
-  assert.equal((pick.match(/class="diary-btn"/g) ?? []).length, 2);
+  assert.match(html, /class="nav-tab active"[^>]*aria-current="page"[^>]*>.*?Ponds/);
+  assert.equal(nav.navTab(nav.initialNav({ name: "home" })), "home");
+  assert.equal(nav.navTab(nav.initialNav({ name: "summary", pondId: "pond-1", diaryId: null })), "ponds");
+  assert.equal(nav.navTab(nav.open(nav.initialNav({ name: "home" }), { key: 1, mode: "aftercall", pondId: null, listenFirst: false })), "aftercall");
+  assert.equal(nav.navTab(nav.open(nav.initialNav({ name: "home" }), { key: 1, mode: "emergency", pondId: null, listenFirst: false })), null);
+});
+
+test("every screen or tab change scrolls to the top", () => {
+  const app = readFileSync(new URL("../App.tsx", import.meta.url), "utf8");
+  assert.match(app, /useLayoutEffect\(\(\) => \{\s*if \(screen\.name === "conversation"\)[^\n]*\n\s*else window\.scrollTo\(0, 0\);/);
+  assert.match(app, /\}, \[viewKey\]\);/);
 });
 
 // ---- 4. the clip recorder link ----
@@ -141,7 +269,7 @@ test("diary wording: readings 'told by the farmer, read from the meter'; After t
 test("pond card: a last reading or feed dated after the selected demo date is marked later-dated", async () => {
   const { PondCard } = await import("../components/PondCard.tsx");
   const p = { ...pond(2), lastDo: { value: 2.8, unit: "mg/L", takenAt: "2026-12-02T04:00:00.000Z" }, lastFeed: { date: "2026-11-29", qtyKg: 24 } } as unknown as PondOverview;
-  const at = (today: string) => renderToString(h(PondCard, { pond: p, today, selected: false, onSelect: noop }));
+  const at = (today: string) => renderToString(h(PondCard, { pond: p, today, onOpen: noop }));
   assert.equal((at("2026-11-30").match(/Later-dated/g) ?? []).length, 1, "only the reading dated after 30 Nov");
   assert.equal((at("2026-12-02").match(/Later-dated/g) ?? []).length, 0, "nothing later than 2 Dec");
 });

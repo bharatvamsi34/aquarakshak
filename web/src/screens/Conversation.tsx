@@ -89,6 +89,8 @@ export interface ConversationProps {
   onSaved: () => void;
   onHome: () => void;
   onSummary: (pondId: string, diaryId: number | null) => void;
+  /** Told when the conversation finishes (or is rewound before the end), so a tab change can let a finished one go. */
+  onDone?: (done: boolean) => void;
 }
 
 export function Conversation(p: ConversationProps) {
@@ -146,6 +148,8 @@ export function Conversation(p: ConversationProps) {
   const hasButtons = (c.reply?.buttons.length ?? 0) > 0;
   const phrases = s && c.demo && !hasButtons ? DEMO_PHRASES[s.step] ?? [] : [];
   const done = s?.step === "done";
+  const onDone = p.onDone;
+  useEffect(() => onDone?.(done), [done, onDone]);
   // the question being asked now = the last line the app said
   const lastApp = [...c.turns].reverse().find((t) => t.who === "app");
   const currentQ = lastApp && lastApp.who === "app" ? lastApp.lines[lastApp.lines.length - 1] : null;
