@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import type { PondOverview } from "../../../shared/types.ts";
 
 export type NavTab = "home" | "diary" | "aftercall";
@@ -19,8 +20,20 @@ export function BottomNav({ active, onHome, onDiary, onAfterCall }: { active: Na
       <span className="en">{en}</span>
     </button>
   );
+  // The bar's real height (its labels can wrap, and it includes the phone's bottom safe area) goes into --nav-h,
+  // so the page reserves exactly that space and nothing is ever hidden under the bar.
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const set = () => document.documentElement.style.setProperty("--nav-h", `${Math.ceil(el.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <nav className="bottom-nav" aria-label="Main">
+    <nav className="bottom-nav" aria-label="Main" ref={ref}>
       {tab("home", "🏠", "హోమ్", "Home", onHome)}
       {tab("diary", "📖", "డైరీ", "Diary", onDiary)}
       {tab("aftercall", "📞", "కాల్ తర్వాత", "After the call", onAfterCall)}

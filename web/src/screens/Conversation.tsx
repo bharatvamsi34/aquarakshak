@@ -94,11 +94,13 @@ export interface ConversationProps {
 export function Conversation(p: ConversationProps) {
   const c = useConversation(p);
   const endRef = useRef<HTMLDivElement>(null);
+  const dockRef = useRef<HTMLDivElement>(null);
+  const stagesRef = useRef<HTMLOListElement>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [typing, setTyping] = useState("");
   const [showType, setShowType] = useState(false);
   const judge = useJudge();
-  // How the mic looks: listening (red pulse), thinking (the recording is being turned into text, or saving),
+  // How the mic looks: listening (blue pulse), thinking (the recording is being turned into text, or saving),
   // speaking (sound waves). Display only.
   const micState = c.status === "listening" ? (c.interim === "…" ? "thinking" : "listening") : c.status === "speaking" ? "speaking" : c.status === "saving" ? "thinking" : "";
   // The device's voices can arrive after this screen opens (Android, right after a page load):
@@ -111,9 +113,29 @@ export function Conversation(p: ConversationProps) {
     return () => speechSynthesis.removeEventListener("voiceschanged", on);
   }, []);
 
+  // The dock (question card, answer buttons, mic, status, Type instead) stays fixed above the bottom bar.
+  // Its height goes into --dock-h so the page's scroll padding keeps the newest message just above it.
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [c.turns.length, c.reply?.buttons.length]);
+    const el = dockRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    let last = 0;
+    const set = () => {
+      const h = Math.ceil(el.getBoundingClientRect().height);
+      if (h === last) return;
+      last = h;
+      document.documentElement.style.setProperty("--dock-h", `${h}px`);
+      // the dock grew (a longer question, answer buttons): keep the newest message above it, unless the farmer scrolled up
+      const end = endRef.current?.getBoundingClientRect();
+      if (end && end.top < window.innerHeight + 240) endRef.current?.scrollIntoView({ block: "end" });
+    };
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      document.documentElement.style.removeProperty("--dock-h");
+    };
+  }, []);
 
   const s = c.reply?.session;
   const pond = p.ponds.find((x) => x.id === (s?.pondId ?? s?.candidatePondId));
@@ -127,6 +149,18 @@ export function Conversation(p: ConversationProps) {
   // the question being asked now = the last line the app said
   const lastApp = [...c.turns].reverse().find((t) => t.who === "app");
   const currentQ = lastApp && lastApp.who === "app" ? lastApp.lines[lastApp.lines.length - 1] : null;
+  // The question is shown once, in the card: the history bubble leaves out that last line while the card shows it.
+  const showCard = !!currentQ && !done;
+  // the newest message lands just above the dock
+  useEffect(() => {
+    endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+  }, [c.turns.length, c.reply?.buttons.length, c.interim, c.demo, phrases.length]);
+  // keep the current step visible in the one-line stage strip (it scrolls sideways at 360 px)
+  useEffect(() => {
+    const ol = stagesRef.current;
+    const now = ol?.querySelector<HTMLElement>("li.now");
+    if (ol && now) ol.scrollLeft = now.offsetLeft - (ol.clientWidth - now.offsetWidth) / 2;
+  }, [stage, p.mode]);
 
   return (
     <main className="screen convo">
@@ -143,7 +177,7 @@ export function Conversation(p: ConversationProps) {
         {judge && (p.mode === "emergency" || p.mode === "followup") && (
           <StepIndicator stages={JUDGE_STAGES} current={p.mode === "followup" ? JUDGE_STAGES.length - 1 : stage} />
         )}
-        <ol className="stages" aria-label="Steps">
+        <ol className="stages" aria-label="Steps" ref={stagesRef}>
           {(p.mode === "emergency" ? STAGES : [MODE_STAGE[p.mode]]).map((st, i) => (
             <li key={st.en} className={p.mode !== "emergency" ? "now" : i < stage ? "past" : i === stage ? "now" : ""}>
               <span lang="te">{st.te}</span>
@@ -169,6 +203,7 @@ export function Conversation(p: ConversationProps) {
           <TurnView
             key={t.id}
             turn={t}
+            hideLast={showCard && t.id === lastApp?.id}
             editable={t.id === lastFarmerId && !done && c.status !== "saving"}
             editing={editing}
             onEdit={(text) => setEditing(text)}
@@ -186,9 +221,27 @@ export function Conversation(p: ConversationProps) {
         {done && pond && (p.mode === "aftercall" || p.mode === "checklist") && <TechChecklist pondId={pond.id} refreshKey={c.turns.length} />}
       </div>
 
-      <div className="dock">
-        {currentQ && !done && (
-          <div className="current-q" aria-live="polite">
+      {c.demo && !done && phrases.length > 0 && (
+        <div className="demo-mode">
+          <div className="demo-label">
+            <b>DEMO MODE</b> <span lang="te">నమూనా వాక్యాన్ని నొక్కండి</span>
+            <span className="en">Tap a sample phrase. Tapped phrases are shown as tapped, not as spoken.</span>
+          </div>
+          <div className="demo-phrases">
+            {phrases.map((ph) => (
+              <button key={ph.te} type="button" className="demo-phrase" onClick={() => c.demoSay(ph.te, ph.en)} disabled={c.status === "saving"}>
+                <span lang="te">{ph.te}</span>
+                <span className="en">{ph.en}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div ref={endRef} className="convo-end" />
+
+      <div className="dock" ref={dockRef}>
+        {showCard && currentQ && (
+          <div className={`current-q ${currentQ.tone ?? ""}`} aria-live="polite">
             <span lang="te">{currentQ.te}</span>
             <span className="en">{currentQ.en}</span>
           </div>
@@ -201,23 +254,6 @@ export function Conversation(p: ConversationProps) {
                 <span className="en">{b.en}</span>
               </button>
             ))}
-          </div>
-        )}
-
-        {c.demo && !done && phrases.length > 0 && (
-          <div className="demo-mode">
-            <div className="demo-label">
-              <b>DEMO MODE</b> <span lang="te">నమూనా వాక్యాన్ని నొక్కండి</span>
-              <span className="en">Tap a sample phrase. Tapped phrases are shown as tapped, not as spoken.</span>
-            </div>
-            <div className="demo-phrases">
-              {phrases.map((ph) => (
-                <button key={ph.te} type="button" className="demo-phrase" onClick={() => c.demoSay(ph.te, ph.en)} disabled={c.status === "saving"}>
-                  <span lang="te">{ph.te}</span>
-                  <span className="en">{ph.en}</span>
-                </button>
-              ))}
-            </div>
           </div>
         )}
 
@@ -276,13 +312,14 @@ export function Conversation(p: ConversationProps) {
           </div>
         )}
       </div>
-      <div ref={endRef} />
     </main>
   );
 }
 
 function TurnView(props: {
   turn: Turn;
+  /** the last line is the current question, shown in the card instead */
+  hideLast?: boolean;
   editable: boolean;
   editing: string | null;
   onEdit: (text: string) => void;
@@ -291,9 +328,11 @@ function TurnView(props: {
 }) {
   const t = props.turn;
   if (t.who === "app") {
+    const lines = props.hideLast ? t.lines.slice(0, -1) : t.lines;
+    if (lines.length === 0) return null;
     return (
       <div className="bubble app">
-        {t.lines.map((l, i) => (
+        {lines.map((l, i) => (
           <p key={i} className={`line ${l.tone ?? ""}`}>
             <span lang="te">{l.te}</span>
             <span className="en">{l.en}</span>
