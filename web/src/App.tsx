@@ -7,6 +7,7 @@ import { SafetyNotice } from "./components/SafetyNotice.tsx";
 import { Home } from "./screens/Home.tsx";
 import { Conversation } from "./screens/Conversation.tsx";
 import { Recorder } from "./screens/Recorder.tsx";
+import { AfterCallIntro } from "./screens/AfterCallIntro.tsx";
 import { BottomNav, DiaryPicker, navTab } from "./components/BottomNav.tsx";
 import { JudgeToggle, SafetyStrip } from "./components/Judge.tsx";
 import { JudgeContext, useJudgeToggle } from "./judge.ts";
@@ -23,6 +24,7 @@ type Screen =
   | { name: "conversation"; key: number; mode: Mode; pondId: string | null; concern?: Concern; checklist?: ChecklistItem[]; listenFirst: boolean }
   | { name: "diary"; pondId: string }
   | { name: "diaryPick" }
+  | { name: "afterIntro"; pondId: string | null }
   | { name: "summary"; pondId: string; diaryId: number | null; back?: "diary" | "home" }
   | { name: "record" };
 
@@ -169,7 +171,7 @@ export function App() {
           selectedPondId={selectedPondId}
           onSelectPond={setSelectedPondId}
           onMic={() => openConversation("emergency", { pondId: selectedPondId, listenFirst: true })}
-          onAfterCall={() => openConversation("aftercall", { pondId: selectedPondId, listenFirst: false })}
+          onAfterCall={() => setScreen({ name: "afterIntro", pondId: selectedPondId })}
           onChecklist={() => openConversation("checklist", { pondId: selectedPondId, checklist: openTasks, listenFirst: false })}
           openTasks={openTasks.length}
           onFollowUp={(c) => openConversation("followup", { pondId: c.pondId, concern: c, listenFirst: false })}
@@ -217,6 +219,11 @@ export function App() {
 
       {screen.name === "record" && <Recorder onHome={goHome} />}
 
+      {/* After the call: the intro first; nothing speaks or listens until Start is tapped */}
+      {screen.name === "afterIntro" && (
+        <AfterCallIntro onStart={() => openConversation("aftercall", { pondId: screen.pondId, listenFirst: false })} />
+      )}
+
       {screen.name === "diaryPick" && (
         <DiaryPicker
           ponds={ponds}
@@ -231,7 +238,7 @@ export function App() {
         active={navTab(screen)}
         onHome={goHome}
         onDiary={() => setScreen(selectedPondId ? { name: "diary", pondId: selectedPondId } : { name: "diaryPick" })}
-        onAfterCall={() => openConversation("aftercall", { pondId: selectedPondId, listenFirst: false })}
+        onAfterCall={() => setScreen({ name: "afterIntro", pondId: selectedPondId })}
       />
 
       <footer className="footer">

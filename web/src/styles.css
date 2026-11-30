@@ -597,3 +597,42 @@ html { scroll-padding-top: 72px; scroll-padding-bottom: calc(var(--nav-h, 84px) 
 }
 .dock .mic-mid { width: 68px; height: 68px; }
 .convo-end { height: 1px; }
+
+/* Header at 360 px: the brand on one line and the badges side by side on one row (13 px, the type floor) */
+.topbar { gap: var(--s2); }
+.brand { flex: none; }
+.brand-te, .brand-en { white-space: nowrap; }
+.topbar-right { min-width: 0; }
+.topbar-right .badges { flex-wrap: nowrap; gap: 4px; }
+.topbar-right .badge { font-size: 13px; font-weight: 600; padding: 2px 7px; letter-spacing: -.01em; }
+@media (max-width: 380px) {
+  .topbar { padding-left: 10px; padding-right: 10px; gap: 6px; }
+  .topbar-right .badges { gap: 3px; }
+  .topbar-right .badge { padding: 2px 5px; letter-spacing: -.02em; }
+}
+
+/* After the call: intro screen (nothing speaks or listens until Start) */
+.aftercall-intro { gap: var(--s3); }
+.intro-title .te { font-size: var(--fs-lg); }
+.intro-lead .te { font-size: var(--fs-md); font-weight: 400; }
+.intro-steps { margin: 0; padding: 0; list-style: none; counter-reset: step; display: grid; gap: var(--s2); }
+.intro-steps li {
+  counter-increment: step; display: flex; gap: var(--s3); align-items: center;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s2) var(--s3); box-shadow: var(--shadow);
+}
+.intro-steps li::before {
+  content: counter(step); flex: none; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--brand); color: #fff; font-weight: 800; font-size: var(--fs-md);
+}
+.intro-steps .te { font-size: var(--fs-md); }
+.intro-safety { background: var(--warn-bg); color: var(--warn-ink); border: 1px solid #e8cf94; border-radius: var(--radius); padding: var(--s3) var(--s4); }
+.intro-safety .te { font-size: 17px; font-weight: 400; line-height: 1.45; }
+.intro-safety .en { color: var(--warn-ink); }
+.start-btn { min-height: 64px; font-size: var(--fs-lg); }
+.start-btn [lang="te"] { font-size: var(--fs-lg); font-weight: 800; }
+.judge .intro-title .en, .judge .start-btn .en { font-size: var(--fs-lg); font-weight: 800; }
+.judge .intro-lead .en, .judge .intro-steps .en, .judge .intro-safety .en { font-size: var(--fs-md); font-weight: 600; }
+/* Home: with the Checklist tile hidden, the After the call tile takes the full row */
+.secondary-row > button:only-child { grid-column: 1 / -1; flex: 1 1 100%; }
+/* Start stays visible above the bottom bar on short screens (360 x 640), while the steps scroll above it */
+.start-btn { position: sticky; bottom: calc(var(--nav-h, 84px) + var(--s2)); z-index: 10; box-shadow: 0 0 0 var(--s2) var(--bg), 0 4px 14px rgba(10, 74, 92, .35); }

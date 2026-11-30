@@ -60,10 +60,13 @@ export function Home(p: HomeProps) {
             <span lang="te">📞 టెక్నీషియన్ ఏం చెప్పారు?</span>
             <span className="en">After the technician call</span>
           </button>
-          <button type="button" onClick={p.onChecklist} disabled={!p.selectedPondId}>
-            <span lang="te">✓ చెక్‌లిస్ట్ {p.selectedPondId ? `(${p.openTasks})` : ""}</span>
-            <span className="en">{p.selectedPondId ? "Tick tasks by voice" : "Choose a pond first"}</span>
-          </button>
+          {/* shown only once the chosen pond has a checklist */}
+          {p.selectedPondId && p.openTasks > 0 && (
+            <button type="button" onClick={p.onChecklist}>
+              <span lang="te">✓ చెక్‌లిస్ట్ ({p.openTasks})</span>
+              <span className="en">Tick tasks by voice</span>
+            </button>
+          )}
         </div>
       </section>
 

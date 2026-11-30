@@ -7,7 +7,7 @@ export type NavTab = "home" | "diary" | "aftercall";
 export function navTab(s: { name: string; mode?: string }): NavTab | null {
   if (s.name === "home") return "home";
   if (s.name === "diary" || s.name === "diaryPick" || s.name === "summary") return "diary";
-  if (s.name === "conversation" && s.mode === "aftercall") return "aftercall";
+  if (s.name === "afterIntro" || (s.name === "conversation" && s.mode === "aftercall")) return "aftercall";
   return null;
 }
 
